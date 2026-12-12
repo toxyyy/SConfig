@@ -2,7 +2,7 @@
 mod desktop;
 mod monitoring;
 mod startup;
-use sconfig::{archive, discovery, files, migration, storage, switching};
+use sconfig::{archive, discovery, files, migration, storage, switching, updater};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,

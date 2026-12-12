@@ -1,4 +1,4 @@
-use crate::{archive, discovery, files::*, storage::*, switching::Decision};
+use crate::{archive, discovery, files::*, storage::*, switching::Decision, updater};
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::RecommendedWatcher;
@@ -129,7 +129,11 @@ pub enum Action {
         #[serde(default)]
         settings: Vec<Field>,
     },
-    OpenUpdatePage,
+    CheckUpdate,
+    InstallUpdate,
+    OpenPage {
+        page: String,
+    },
     Preferences {
         tray: Option<bool>,
         autostart: Option<bool>,
@@ -725,10 +729,21 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                 "welcomed": store.flag("welcomed", false),
             }))
         }
-        Action::OpenUpdatePage => {
+        // Handled by `update` before the library is locked.
+        Action::CheckUpdate | Action::InstallUpdate => bail!("Unknown update action."),
+        Action::OpenPage { page } => {
+            let target = match page.as_str() {
+                "releases" => format!("{}/releases", updater::REPOSITORY),
+                "source" => updater::REPOSITORY.into(),
+                "logs" => {
+                    explorer(&fs::canonicalize(&store.dir)?)?;
+                    return Ok(Value::Null);
+                }
+                _ => bail!("Unknown page."),
+            };
             let root = std::env::var_os("SystemRoot").context("Windows folder unavailable.")?;
             Command::new(PathBuf::from(root).join("explorer.exe"))
-                .arg("https://github.com/toxyyy/SConfig")
+                .arg(target)
                 .spawn()?;
             Ok(Value::Null)
         }
@@ -1344,10 +1359,40 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
     }
 }
 
+fn update(app: &AppHandle, action: Action) -> Result<Value> {
+    let current = env!("CARGO_PKG_VERSION");
+    if matches!(action, Action::CheckUpdate) {
+        // The installed version is shown even when GitHub cannot be reached.
+        let release = updater::latest()?;
+        let latest = updater::newer(&release, current).map(|(version, _)| version);
+        return Ok(json!({"version": current, "latest": latest}));
+    }
+    ensure!(
+        !std::env::args_os().any(|a| a == "--portable"),
+        "A portable copy cannot update itself. Download the new version from the releases page."
+    );
+    let installer = updater::download(current)?;
+    // Passive progress window, keep data, start the new version afterwards.
+    Command::new(installer)
+        .args(["/P", "/R", "/UPDATE"])
+        .spawn()
+        .context("Could not start the installer.")?;
+    app.exit(0);
+    Ok(Value::Null)
+}
+
 #[tauri::command]
 pub async fn request(app: AppHandle, action: Action) -> Result<Value, String> {
     if let Action::WindowControl { operation } = &action {
         return control_window(&app, operation).map_err(|e| format!("{e:#}"));
+    }
+    // Network work must not hold the library lock.
+    if matches!(action, Action::CheckUpdate | Action::InstallUpdate) {
+        return tauri::async_runtime::spawn_blocking(move || {
+            update(&app, action).map_err(|e| format!("{e:#}"))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
     }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Session>>();

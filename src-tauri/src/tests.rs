@@ -778,3 +778,26 @@ fn online_game_profiles_need_no_files() {
         "0.4"
     );
 }
+
+#[test]
+fn offers_only_newer_releases_that_can_be_verified() {
+    use crate::updater::{newer, Release};
+    let release = |tag: &str, digest: &str, host: &str| -> Release {
+        serde_json::from_value(serde_json::json!({
+            "tag_name": tag,
+            "assets": [{
+                "name": "SConfig_x64-setup.exe",
+                "browser_download_url": format!("{host}/releases/download/{tag}/SConfig_x64-setup.exe"),
+                "digest": digest,
+            }]
+        }))
+        .unwrap()
+    };
+    let repo = crate::updater::REPOSITORY;
+    let good = release("v0.10.0", "sha256:00", repo);
+    assert_eq!(newer(&good, "0.9.1").map(|(v, _)| v), Some("0.10.0"));
+    assert!(newer(&good, "0.10.0").is_none());
+    assert!(newer(&release("New", "sha256:00", repo), "0.1.0").is_none());
+    assert!(newer(&release("v9.0.0", "", repo), "0.1.0").is_none());
+    assert!(newer(&release("v9.0.0", "sha256:00", "https://example.com"), "0.1.0").is_none());
+}

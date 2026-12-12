@@ -13,8 +13,8 @@ const dark = {
   border: "#344154",
   ink: "#edf3fc",
   muted: "#a2b1c6",
-  blue: "#9fc2ff",
-  accent: "#396bc9",
+  blue: "#86b2f0",
+  accent: "#0d4ca3",
   green: "#94d9bd",
 };
 const appleDark: Theme = {
@@ -29,8 +29,8 @@ const appleDark: Theme = {
     border: "#48484a",
     ink: "#f5f5f7",
     muted: "#aeaeb2",
-    blue: "#6cb4ff",
-    accent: "#0068d9",
+    blue: "#6ea2ee",
+    accent: "#0d4ca3",
     green: "#5fd07a",
   },
 };
@@ -60,8 +60,8 @@ export const presets: Record<string, Theme> = {
       border: "#ccd5e3",
       ink: "#1b2940",
       muted: "#52647e",
-      blue: "#315fac",
-      accent: "#396bc9",
+      blue: "#0d4ca3",
+      accent: "#0d4ca3",
       green: "#217454",
     },
   },

@@ -48,6 +48,7 @@ import "./style.css";
 import "./apple.css";
 import { startLens } from "./lens";
 import { useUpdate } from "./update";
+import { About } from "./About";
 import logo from "./logo.png";
 import { presets, parseTheme, applyTheme, type Theme } from "./themes";
 type Page = Scope | "Recovery" | "Settings" | "Prism";
@@ -83,7 +84,7 @@ function App() {
       return null;
     }
   });
-  const update = useUpdate();
+  const update = useUpdate((message) => setErr(message));
   const [prefs, setPrefs] = useState<Preferences | null>(null),
     [startWithWindows, setStartWithWindows] = useState(false);
   const savePrefs = (changes: Partial<Preferences>) =>
@@ -365,12 +366,16 @@ function App() {
       </div>
       <div className="shell">
         <aside>
-          <div className="brand">
+          <button
+            className="brand"
+            title="Back to the game library"
+            onClick={() => navigate("Library")}
+          >
             <span>
-              <img src={logo} alt="" />
+              <img src={logo} alt="" draggable={false} />
             </span>
             SConfig
-          </div>
+          </button>
           <nav aria-label="Collection">
             <h4>Workspace</h4>
             {nav("Library", LibraryBig, games.filter((g) => !g.hidden).length)}
@@ -420,13 +425,16 @@ function App() {
               />
               <kbd>Ctrl F</kbd>
             </div>
-            {update && (
+            {update.info?.latest && (
               <button
                 className="update-note"
-                title="Open SConfig on GitHub"
-                onClick={() => void run(() => call("openUpdatePage"))}
+                title="Download and install, then restart SConfig"
+                disabled={update.installing || busy}
+                onClick={() => void update.install()}
               >
-                New Update {update}
+                {update.installing
+                  ? "Updating…"
+                  : "New Update " + update.info.latest}
               </button>
             )}
             <button
@@ -744,6 +752,7 @@ function App() {
                     after checking which copy you want to keep.
                   </p>
                 </div>
+                <About update={update} run={run} />
               </>
             ) : (
               <Library

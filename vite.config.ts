@@ -12,7 +12,10 @@ function commit() {
   }
 }
 export default defineConfig({
-  define: { __BUILD_COMMIT__: JSON.stringify(commit()) },
+  define: {
+    __BUILD_COMMIT__: JSON.stringify(commit()),
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [react(), tailwind()],
   clearScreen: false,
   // Cargo and the desktop test lock files, which crashes the file watcher.

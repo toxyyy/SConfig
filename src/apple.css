@@ -285,6 +285,22 @@
     }
   }
 
+  /* These are buttons, but not pill-shaped controls. */
+  button.detail-art {
+    border-radius: 10px;
+    background: none;
+  }
+  button.brand,
+  button.brand:hover:not(:disabled) {
+    background: none;
+    box-shadow: none;
+  }
+  .about {
+    border-color: transparent;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--panel) 62%, transparent);
+  }
+
   /* Floating layer */
   dialog,
   .context-menu,
@@ -389,7 +405,7 @@
     inset 0 1px 0 #ffffff40, inset 0 -1px 0 #ffffff14,
     inset 0 0 0 1px #ffffff17, inset 0 0 18px #ffffff0a;
   background:
-    radial-gradient(60vw 55vh at 8% 12%, #2f6bff4d, transparent 70%) fixed,
+    radial-gradient(60vw 55vh at 8% 12%, #0d4ca380, transparent 70%) fixed,
     radial-gradient(55vw 60vh at 92% 8%, #b44cff3d, transparent 70%) fixed,
     radial-gradient(70vw 60vh at 65% 100%, #00b3a43d, transparent 70%) fixed,
     var(--bg);
@@ -447,7 +463,7 @@
     box-shadow:
       inset 0 1px 0 #ffffff66,
       inset 0 0 0 1px #ffffff26,
-      0 6px 18px #0068d955;
+      0 6px 18px #0d4ca370;
   }
   nav button {
     border-radius: 999px;

@@ -5,6 +5,7 @@ pub mod files;
 pub mod migration;
 pub mod storage;
 pub mod switching;
+pub mod updater;
 #[cfg(test)]
 mod tests;
 

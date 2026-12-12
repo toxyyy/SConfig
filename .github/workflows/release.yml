@@ -1,0 +1,30 @@
+# Pushing a tag such as v0.4.0 builds the installer and publishes it as a release,
+# which the app then offers as an update.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+      - run: npm ci
+      - run: npx tauri build
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+          gh release create $env:GITHUB_REF_NAME $installer --title "SConfig $env:GITHUB_REF_NAME" --notes-file CHANGELOG.md --latest

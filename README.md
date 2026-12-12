@@ -16,10 +16,6 @@ You can also edit a stored profile outside the game. Open its menu, choose **Ope
 
 For games such as Valorant that keep settings on their servers, choose **Add game** and turn on **Settings are stored online**. Profiles then hold values you type in (sensitivity, DPI, crosshair code and any others). Switching a profile only marks which one you use.
 
-## Update check
-
-On start, and every six hours, the app asks GitHub whether `master` of toxyyy/SConfig has commits newer than the one it was built from, and shows **New Update** in the top bar. It does not download or install anything.
-
 ## Desktop builds
 
 Use Windows 10 or 11 with Microsoft Edge WebView2 Runtime. Development requires Node.js 22.12+ or 24, stable Rust MSVC, Microsoft C++ Build Tools and the Windows SDK. [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/)
@@ -100,3 +96,12 @@ Removing a game is immediate with an eight-second Undo notification. Search incl
 Closing the window keeps SConfig running in the system tray; click the tray icon to reopen it, or
 right-click it and choose Quit. You can turn this off in Settings. "Start with Windows" is off unless
 you select it in the first-run dialog or in Settings.
+
+## Updates and releases
+
+SConfig checks the latest GitHub release when it starts and every six hours. "New Update" downloads
+that release's installer, checks it against the SHA-256 GitHub publishes, installs it and restarts.
+
+To publish a release: raise the version in `package.json`, `src-tauri/Cargo.toml` and
+`src-tauri/tauri.conf.json`, describe it in `CHANGELOG.md`, commit, then push a matching tag such as
+`v0.4.0`. GitHub Actions builds the installer and publishes it.

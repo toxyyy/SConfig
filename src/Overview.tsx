@@ -5,7 +5,15 @@ export function Overview({ values = [] }: { values?: Setting[] }) {
       {items.map((v, i) => (
         <div key={i}>
           <dt>{v.label}</dt>
-          <dd>{v.value}</dd>
+          <dd
+            className={
+              v.group === "ads" || /sensitivity/i.test(v.label)
+                ? "selectable"
+                : undefined
+            }
+          >
+            {v.value}
+          </dd>
         </div>
       ))}
     </dl>
