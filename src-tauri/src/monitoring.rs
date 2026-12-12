@@ -34,7 +34,7 @@ pub fn start(app: AppHandle, rx: Receiver<String>) {
                             .lock()
                             .map_err(|_| anyhow::anyhow!("The workspace is unavailable."))?;
                         let g = s.store.game(&id)?;
-                        if g.active.is_none() {
+                        if g.active.is_none() || g.missing() {
                             return Ok(());
                         }
                         s.store.ready(&g)?;
@@ -72,7 +72,7 @@ pub fn refresh(s: &mut Session) -> anyhow::Result<()> {
                 roots.insert(map.root.clone());
             }
         }
-        if g.active.is_some() {
+        if g.active.is_some() && !g.online && !g.missing() {
             let _ = s.changes.send(g.id);
         }
     }

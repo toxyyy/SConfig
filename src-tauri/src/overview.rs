@@ -22,6 +22,71 @@ fn number(value: &str, whole: bool) -> String {
         .trim_end_matches('.')
         .to_string()
 }
+/// options.txt stores some values differently from what the game's menus show.
+fn minecraft_value(key: &str, value: String) -> String {
+    let parsed = value.parse::<f64>().ok();
+    match (key, parsed) {
+        // -1..1 stands for 30..110 degrees.
+        ("fov", Some(v)) if (-1.0..=1.0).contains(&v) => format!("{:.0}", 70.0 + 40.0 * v),
+        // The slider shows 0..1 as 0%..200%.
+        ("mousesensitivity", Some(v)) if (0.0..=1.0).contains(&v) => {
+            format!("{:.0}%", v * 200.0)
+        }
+        ("maxfps", Some(v)) if v >= 260.0 => "Unlimited".into(),
+        ("guiscale", Some(v)) if v == 0.0 => "Auto".into(),
+        _ => value,
+    }
+}
+// A visual-quality estimate, not a game's named preset. Only recognized
+// quality controls contribute. Resolution, FPS and input settings do not.
+fn estimated_quality(pairs: &[(String, String)]) -> Option<&'static str> {
+    let mut scores = std::collections::HashMap::new();
+    for (key, value) in pairs {
+        let maximum = match key.as_str() {
+            "graphicsquality" | "graphicsqualitylevel" => 6.0,
+            "texture"
+            | "texturequality"
+            | "graphicssettingstexturequalitypreset"
+            | "shadowquality"
+            | "graphicssettingsshadowqualitypreset"
+            | "reflectionquality"
+            | "qualitylevel"
+            | "graphicsqualitypreset" => 3.0,
+            "shadow" | "lod" | "lodquality" => 4.0,
+            "shading" | "shadingquality" | "reflection" => 2.0,
+            "graphicsparallax" => 2.0,
+            "graphicsmode" => 2.0,
+            _ => continue,
+        };
+        let value = value.to_ascii_lowercase();
+        let score = match value.as_str() {
+            "off" | "disabled" | "verylow" | "very low" => Some(0.0),
+            "low" | "fast" => Some(0.15),
+            "medium" | "normal" => Some(0.5),
+            "high" | "fancy" => Some(0.8),
+            "veryhigh" | "very high" | "ultra" | "fabulous" => Some(1.0),
+            _ => value
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && *v >= 0.0 && *v <= maximum)
+                .map(|v| v / maximum),
+        };
+        if let Some(score) = score {
+            scores.insert(key, score);
+        }
+    }
+    if scores.is_empty() {
+        return None;
+    }
+    let mean = scores.values().sum::<f64>() / scores.len() as f64;
+    Some(if mean < 0.34 {
+        "Low (estimated)"
+    } else if mean < 0.67 {
+        "Medium (estimated)"
+    } else {
+        "High (estimated)"
+    })
+}
 pub fn summarize(data: &Contents) -> Vec<Setting> {
     let mut pairs = vec![];
     for bytes in data.iter().flatten() {
@@ -32,9 +97,13 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
             continue;
         };
         for line in text.lines() {
-            let line = line.trim().trim_matches(',');
+            let mut line = line.trim().trim_matches(',');
             if line.starts_with(['#', ';', '[']) {
                 continue;
+            }
+            // KovaaK's writes `"EFloatSettingId::XSens": 40`.
+            if let Some((_, rest)) = line.split_once("SettingId::") {
+                line = rest;
             }
             let Some((key, value)) = line
                 .split_once('=')
@@ -53,7 +122,7 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
                 || value.len() > 50
                 || !value
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || " .-%_".contains(c))
+                    .all(|c| c.is_ascii_alphanumeric() || " .-%_/".contains(c))
             {
                 continue;
             }
@@ -73,7 +142,11 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
             | "graphicsscreenmode" => continue,
             "mouseyawsensitivity" => "Horizontal sensitivity",
             "mousepitchsensitivity" => "Vertical sensitivity",
-            "mousesensitivity" | "sensitivity" | "inputsensitivity" => "Sensitivity",
+            "mousesensitivity" | "sensitivity" | "inputsensitivity" | "xsens" => "Sensitivity",
+            "ysens" => "Vertical sensitivity",
+            "zoomsensitivityratio" => "Scoped sensitivity",
+            "mouseadssensitivitymultiplier" => "ADS sensitivity",
+            "dpi" => "DPI",
             "mousesensitivitymultiplierunit" => "Sensitivity multiplier",
             "inputadssensitivity" => "ADS sensitivity",
             "adsmousesensitivityglobal" | "aimdownsightsmouse" => {
@@ -82,11 +155,8 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
                 };
                 "ADS sensitivity"
             }
-            "displaywidth" | "resolutionsizex" | "resx" | "resolutionwidth" | "fullscreenwidth"
-            | "screenwidth" => "Width",
-            "displayheight" | "resolutionsizey" | "resy" | "resolutionheight"
-            | "fullscreenheight" | "screenheight" => "Height",
-            "fov" if minecraft => "Field of view (normalized)",
+            "fov" if minecraft => "Field of view",
+            "guiscale" if minecraft => "GUI scale",
             "graphicsfov" | "fov" | "defaultfov" | "fieldofview" => "Field of view",
             "frameratelimit" | "fpslimit" | "maxfps" | "framelimit" | "globalmaxfps" => "FPS limit",
             "refresh" | "refreshrate" => "Refresh rate",
@@ -96,7 +166,9 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
             | "graphicsqualitypreset"
             | "qualitylevel" => "Overall quality",
             "renderdistance" => {
-                group = "graphics";
+                if !minecraft {
+                    group = "graphics";
+                }
                 "Render distance"
             }
             "graphicsmode" => {
@@ -213,9 +285,12 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
         }
         let whole = matches!(
             label,
-            "Field of view" | "Refresh rate" | "Width" | "Height" | "FPS limit"
+            "Field of view" | "Refresh rate" | "FPS limit"
         );
         let mut value = number(value, whole);
+        if minecraft {
+            value = minecraft_value(key, value);
+        }
         if label == "FPS limit" && value == "0" {
             value = "Unlimited".into()
         }
@@ -225,14 +300,46 @@ pub fn summarize(data: &Contents) -> Vec<Setting> {
             group: group.into(),
         });
     }
-    if out.iter().any(|s| s.group == "graphics")
-        && !out.iter().any(|s| s.label == "Overall quality")
-    {
+    // KovaaK's sensitivity means nothing without its scale, such as cm/360.
+    let scale = pairs.iter().find(|(k, _)| k == "sensscalestring");
+    if let Some((_, scale)) = scale {
+        let horizontal = out
+            .iter()
+            .find(|s| s.label == "Sensitivity")
+            .map(|s| s.value.clone());
+        out.retain(|s| {
+            s.label != "Vertical sensitivity" || Some(&s.value) != horizontal.as_ref()
+        });
+        for s in out.iter_mut() {
+            if s.label.ends_with("ensitivity") {
+                s.value = format!("{} {scale}", s.value);
+            }
+        }
+    }
+    if let Some(estimate) = estimated_quality(&pairs) {
+        if let Some(quality) = out.iter_mut().find(|s| s.label == "Overall quality") {
+            quality.value = estimate.into();
+        } else {
+            out.push(Setting {
+                label: "Overall quality".into(),
+                value: estimate.into(),
+                group: "general".into(),
+            });
+        }
+    } else if let Some(quality) = out.iter_mut().find(|s| s.label == "Overall quality") {
+        if quality.value.eq_ignore_ascii_case("custom") || quality.value.parse::<f64>().is_ok() {
+            quality.value = "Unknown".into();
+        }
+    }
+    // Sensitivity is what people compare, so it leads and is never left out.
+    let is_sensitivity = |s: &Setting| s.label.to_ascii_lowercase().contains("sensitivity");
+    if !pairs.is_empty() && !out.iter().any(|s| s.group == "general" && is_sensitivity(s)) {
         out.push(Setting {
-            label: "Overall quality".into(),
-            value: "Per-setting".into(),
+            label: "Sensitivity".into(),
+            value: "Not in these files".into(),
             group: "general".into(),
         });
     }
+    out.sort_by_key(|s| !is_sensitivity(s));
     out
 }

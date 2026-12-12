@@ -36,6 +36,16 @@ impl Store {
         token: Option<&str>,
         mut before_write: impl FnMut(usize) -> Result<()>,
     ) -> Result<Outcome> {
+        if g.online {
+            // Nothing on disk to replace: only remember which profile is in use.
+            self.profile(&g.id, pid)?;
+            let mut updated = g.clone();
+            updated.active = Some(pid.to_string());
+            updated.modified = now();
+            Self::put_game(&self.db, &updated)?;
+            *g = updated;
+            return Ok(Outcome::Applied);
+        }
         self.ready(g)?;
         ensure_closed(g)?;
         let target = self.profile(&g.id, pid)?;
@@ -185,7 +195,9 @@ impl Store {
         Ok(report)
     }
     pub fn remove(&mut self, g: &Game, pid: &str) -> Result<()> {
-        self.ready(g)?;
+        if !g.online {
+            self.ready(g)?;
+        }
         self.profile(&g.id, pid)?;
         if g.active.as_deref() == Some(pid) {
             return Err(anyhow!(

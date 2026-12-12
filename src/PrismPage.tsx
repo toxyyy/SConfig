@@ -103,7 +103,7 @@ export function PrismPage({
               }
             >
               <Copy />
-              Copy from…
+              Import settings
             </button>
           </article>
         ))}
@@ -113,7 +113,8 @@ export function PrismPage({
         <div className="empty">
           <h2>No instances found</h2>
           <p>
-            Choose your Prism data folder in Settings to load its instances.
+            Prism instances are detected automatically. Create an instance in
+            Prism, then refresh here.
           </p>
         </div>
       )}

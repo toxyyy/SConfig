@@ -301,6 +301,7 @@ pub fn scan(store: &mut Store) -> Result<usize> {
             hidden: false,
             modified: 0,
             cover: bytes.is_some(),
+            online: false,
         };
         Store::put_game(&tx, &g)?;
         if let Some(b) = bytes {
@@ -310,6 +311,108 @@ pub fn scan(store: &mut Store) -> Result<usize> {
     }
     tx.commit()?;
     Ok(added)
+}
+
+fn normalize(s: &str) -> String {
+    s.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(512)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect()
+}
+
+/// The process of an Unreal Engine game: `<install>/<project>/Binaries/Win64/*-Shipping.exe`.
+/// Returns it with the project name, which also names the settings folder.
+pub fn unreal_exe(install: &Path) -> Option<(PathBuf, String)> {
+    let mut found = vec![];
+    for project in subfolders(install) {
+        let name = project.file_name()?.to_string_lossy().into_owned();
+        if name.eq_ignore_ascii_case("Engine") {
+            continue;
+        }
+        for e in fs::read_dir(project.join("Binaries").join("Win64"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let p = e.path();
+            let file = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if p.is_file() && file.ends_with("-shipping.exe") && !file.contains("crash") {
+                found.push((p, name.clone()));
+            }
+        }
+    }
+    if found.len() == 1 {
+        found.pop()
+    } else {
+        None
+    }
+}
+
+/// Unreal Engine settings under `%LOCALAPPDATA%/<project>/Saved/Config`.
+pub fn unreal_files(local: &Path, names: &[&str]) -> Vec<Vec<PathBuf>> {
+    let wanted: Vec<_> = names
+        .iter()
+        .map(|n| normalize(n))
+        .filter(|n| n.len() >= 3)
+        .collect();
+    let mut sets = vec![];
+    for folder in subfolders(local) {
+        let name = folder.file_name().map(|n| normalize(&n.to_string_lossy()));
+        if !name.is_some_and(|n| wanted.contains(&n)) {
+            continue;
+        }
+        for platform in ["Windows", "WindowsClient", "WindowsNoEditor"] {
+            let dir = folder.join("Saved/Config").join(platform);
+            if !dir.join("GameUserSettings.ini").is_file() {
+                continue;
+            }
+            sets.push(
+                ["GameUserSettings.ini", "Input.ini"]
+                    .iter()
+                    .map(|n| dir.join(n))
+                    .filter(|p| p.is_file())
+                    .collect(),
+            );
+        }
+    }
+    sets
+}
+
+/// Counter-Strike 2 keeps settings per Steam account. Uses the account that changed them last.
+pub fn cs2_files(userdata: &Path) -> Vec<PathBuf> {
+    subfolders(userdata)
+        .iter()
+        .map(|account| {
+            let cfg = account.join("730/local/cfg");
+            [
+                "cs2_video.txt",
+                "cs2_user_convars_0_slot0.vcfg",
+                "cs2_user_keys_0_slot0.vcfg",
+                "cs2_machine_convars.vcfg",
+            ]
+            .iter()
+            .map(|n| cfg.join(n))
+            .filter(|p| p.is_file())
+            .collect::<Vec<_>>()
+        })
+        .max_by_key(|files| {
+            files
+                .iter()
+                .filter_map(|p| fs::metadata(p).ok()?.modified().ok())
+                .max()
+        })
+        .unwrap_or_default()
 }
 
 #[derive(serde::Serialize)]
@@ -404,6 +507,45 @@ pub fn candidates(g: &Game, roots: &KnownFolders) -> (Option<PathBuf>, Vec<Candi
             }
         }
     }
+    if g.id == "steam-730" {
+        let path = g.install.join("game").join("bin").join("win64").join("cs2.exe");
+        if path.is_file() {
+            exe = Some(path);
+        }
+        if let Ok(steam) = steamlocate::locate() {
+            let files = cs2_files(&steam.path().join("userdata"));
+            if !files.is_empty() {
+                paths.push(files);
+            }
+        }
+    }
+    let unreal = unreal_exe(&g.install);
+    if let (Some(local), "Steam" | "Epic Games" | "GOG Galaxy" | "Xbox" | "Other") =
+        (std::env::var_os("LOCALAPPDATA"), g.platform.as_str())
+    {
+        if paths.is_empty() {
+            let folder = g.install.file_name().map(|n| n.to_string_lossy());
+            let mut names = vec![g.name.as_str()];
+            names.extend(folder.as_deref());
+            names.extend(unreal.as_ref().map(|(_, project)| project.as_str()));
+            paths.extend(unreal_files(Path::new(&local), &names));
+            // KovaaK's keeps sensitivity, FOV and DPI beside the game instead.
+            if g.id == "steam-824270" {
+                let extra = g
+                    .install
+                    .join("FPSAimTrainer")
+                    .join("Saved")
+                    .join("SaveGames")
+                    .join("PrimaryUserSettings.json");
+                if extra.is_file() {
+                    paths.iter_mut().for_each(|set| set.push(extra.clone()));
+                }
+            }
+        }
+    }
+    if let Some((path, _)) = unreal {
+        exe = exe.or(Some(path));
+    }
     if g.platform == "Prism Launcher" {
         exe = Some(PathBuf::from("C:/Windows/javaw.exe"));
         let p = minecraft_dir(&g.install).join("options.txt");
@@ -412,12 +554,6 @@ pub fn candidates(g: &Game, roots: &KnownFolders) -> (Option<PathBuf>, Vec<Candi
         }
     }
     if paths.is_empty() && g.platform != "Prism Launcher" {
-        let normalize = |s: &str| {
-            s.chars()
-                .filter(char::is_ascii_alphanumeric)
-                .flat_map(char::to_lowercase)
-                .collect::<String>()
-        };
         let game_name = normalize(&g.name);
         let mut parents = vec![];
         for root in [&roots.documents, &roots.roaming].into_iter().flatten() {
@@ -639,6 +775,7 @@ pub fn prism(store: &mut Store, data: &Path) -> Result<()> {
             hidden: false,
             modified: 0,
             cover: false,
+            online: false,
         });
     container.install = data.into();
     let mut executables = vec![data.join("prismlauncher.exe")];
@@ -686,6 +823,7 @@ pub fn prism(store: &mut Store, data: &Path) -> Result<()> {
                 hidden: false,
                 modified: 0,
                 cover: false,
+                online: false,
             });
         if game.name != name {
             game.modified = now();

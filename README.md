@@ -1,6 +1,6 @@
 # SConfig
 
-An offline Windows game configuration manager built with Tauri 2, Rust, SQLite, React, TypeScript, Tailwind CSS and Lucide.
+A local Windows game configuration manager built with Tauri 2, Rust, SQLite, React, TypeScript, Tailwind CSS and Lucide.
 
 ## First switch
 
@@ -11,6 +11,14 @@ An offline Windows game configuration manager built with Tauri 2, Rust, SQLite, 
 5. Use **Recovery** to restore a previous set of files. Restoration first saves the current files and clears the active profile because a recovery point may contain unsaved settings.
 
 You can also edit a stored profile outside the game. Open its menu, choose **Open profile folder**, edit the numbered file copies, then choose **Save edits from folder**. Each numbered folder corresponds to one destination in the game's managed file list. Saving edits to the active profile also applies them to the live files after checking that the game is closed.
+
+## Games with online settings
+
+For games such as Valorant that keep settings on their servers, choose **Add game** and turn on **Settings are stored online**. Profiles then hold values you type in (sensitivity, DPI, crosshair code and any others). Switching a profile only marks which one you use.
+
+## Update check
+
+On start, and every six hours, the app asks GitHub whether `master` of toxyyy/SConfig has commits newer than the one it was built from, and shows **New Update** in the top bar. It does not download or install anything.
 
 ## Desktop builds
 
@@ -61,15 +69,15 @@ After building the release executable, **npm run test:desktop** runs a focused d
 
 Star a cover to pin the game above the rest of the library. Right-click a game or profile to open its actions at the pointer. Removed games and their profiles can be restored from Settings. Cover art uses the local Steam cache with an executable icon fallback when available. The app logo and executable icon use the same artwork.
 
-Settings offers OLED Black, Midnight, Daylight, Forest and Plum. The custom-theme section accepts JSON with a name, a dark/light mode and six-digit hex colors. Load the current theme JSON as a starting point. The app uses a matching title strip with window controls and no duplicated name or icon.
+Settings offers an Apple dark theme in a Liquid Glass style with its own controls and motion, plus OLED Black, Midnight, Daylight, Forest and Plum. The custom-theme section accepts JSON with a name, a dark/light mode and six-digit hex colors. Load the current theme JSON as a starting point. The app uses a matching title strip with window controls and no duplicated name or icon.
 
 Game setup searches Documents, My Games and relevant AppData folders using bounded searches and recognized settings filenames. Siege account folders appear as separate choices with their available sensitivity and display values. An unambiguous match can be configured automatically. Review manually selected files before adding them. Unknown or registry-only formats still need manual setup. The file picker starts at a detected configuration folder when one is available. ROB RUN includes its LocalLow/Kefir/ROB RUN settings and player_prefs DAT folders.
 
-Profiles show recognized sensitivity, resolution, FOV and other settings directly from their captured bytes. Unknown settings are retained. PNG thumbnails can be selected from the profile's action menu. A cloud-sync notice can be dismissed after reading it. Pause launcher settings sync if it repeatedly replaces switched settings, after checking which copy you want to keep.
+Profiles show recognized sensitivity, resolution, FOV and other settings directly from their captured bytes. Overall quality is estimated as Low, Medium or High from recognized quality controls, using their individual ranges. It is an estimate rather than a named game preset. Unknown settings are retained. PNG thumbnails can be selected from the profile's action menu. A cloud-sync notice can be dismissed after reading it. Pause launcher settings sync if it repeatedly replaces switched settings, after checking which copy you want to keep.
 
 ## Prism Launcher
 
-Prism's default roaming data folder is checked during a library scan. For portable installations or a custom instance directory, use **Settings → Add Prism Launcher data folder** and choose the folder containing **prismlauncher.cfg**. A single **Prism Launcher** library entry opens its instances, names, versions and available icons. Both **minecraft/options.txt** and **.minecraft/options.txt** layouts are supported. World saves and mod files are excluded.
+Prism's default roaming data folder is checked during a library scan. LocalAppData installations and previously detected portable data folders are also checked automatically. A single **Prism Launcher** library entry opens its instances, names, versions and available icons. Both **minecraft/options.txt** and **.minecraft/options.txt** layouts are supported. World saves and mod files are excluded.
 
 Use **Copy from…** on the destination instance and choose a source in the popup. Matching managed settings are copied from that source with a recovery point kept first. Close Minecraft first. Java process protection conservatively blocks copying while java.exe or javaw.exe is running.
 
@@ -86,3 +94,9 @@ For games already configured, adding files saves their current contents into eve
 Changes written by a game to all managed files automatically update its active profile after the files settle. A previous snapshot is kept in Recovery, limited to one auto-save recovery point per 30 seconds to avoid filling the history. Missing or unstable files wait and report a warning rather than replacing the snapshot with incomplete data.
 
 Removing a game is immediate with an eight-second Undo notification. Search includes both visible and hidden games. Existing NSIS installations upgrade in place when the same or newer SConfig installer is run. Application data remains outside the installation folder.
+
+## Tray and startup
+
+Closing the window keeps SConfig running in the system tray; click the tray icon to reopen it, or
+right-click it and choose Quit. You can turn this off in Settings. "Start with Windows" is off unless
+you select it in the first-run dialog or in Settings.

@@ -46,6 +46,7 @@ impl Fixture {
             hidden: false,
             modified: now(),
             cover: false,
+            online: false,
         };
         Store::put_game(&store.db, &g)?;
         let a = store.create(&mut g, "Low", "", vec![], None)?;
@@ -646,4 +647,134 @@ fn older_archives_keep_newly_managed_files_at_their_current_settings() -> Result
         Some(b"current keys".as_slice())
     );
     Ok(())
+}
+
+#[test]
+fn deleted_instance_folders_are_reported_missing() {
+    let f = Fixture::new().unwrap();
+    let mut g = f.store.games().unwrap().remove(0);
+    assert!(!g.missing());
+    g.maps[0].root = g.maps[0].root.join("deleted-instance");
+    assert!(g.missing());
+}
+
+#[test]
+fn flags_keep_their_default_until_set() {
+    let f = Fixture::new().unwrap();
+    assert!(f.store.flag("tray", true));
+    f.store.set_flag("tray", false).unwrap();
+    assert!(!f.store.flag("tray", true));
+}
+
+#[test]
+fn finds_unreal_and_counter_strike_settings() -> Result<()> {
+    use crate::discovery::{cs2_files, unreal_exe, unreal_files};
+    let temp = tempfile::tempdir()?;
+    let write = |path: &str| -> Result<PathBuf> {
+        let p = temp.path().join(path);
+        fs::create_dir_all(p.parent().unwrap())?;
+        fs::write(&p, b"x")?;
+        Ok(p)
+    };
+    let exe = write("install/Proj/Binaries/Win64/ProjClient-Win64-Shipping.exe")?;
+    write("install/Engine/Binaries/Win64/Crash-Win64-Shipping.exe")?;
+    assert_eq!(
+        unreal_exe(&temp.path().join("install")),
+        Some((exe, "Proj".into()))
+    );
+    let settings = write("local/PROJ/Saved/Config/WindowsClient/GameUserSettings.ini")?;
+    write("local/Other/Saved/Config/Windows/GameUserSettings.ini")?;
+    assert_eq!(
+        unreal_files(&temp.path().join("local"), &["Some Game", "Proj"]),
+        vec![vec![settings]]
+    );
+    let old = write("userdata/1/730/local/cfg/cs2_video.txt")?;
+    let new = write("userdata/2/730/local/cfg/cs2_video.txt")?;
+    fs::File::options()
+        .write(true)
+        .open(old)?
+        .set_modified(std::time::UNIX_EPOCH)?;
+    assert_eq!(cs2_files(&temp.path().join("userdata")), vec![new]);
+    Ok(())
+}
+
+#[test]
+fn minecraft_overview_shows_the_numbers_from_the_game_menus() {
+    let values = crate::overview::summarize(&vec![Some(
+        b"fov:1.0\nmouseSensitivity:0.5\nrenderDistance:16\nguiScale:0\nmaxFps:260\n".to_vec(),
+    )]);
+    let shown: Vec<_> = values
+        .iter()
+        .map(|s| (s.label.as_str(), s.value.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Sensitivity", "100%"),
+            ("Field of view", "110"),
+            ("Render distance", "16"),
+            ("GUI scale", "Auto"),
+            ("FPS limit", "Unlimited"),
+        ]
+    );
+}
+
+#[test]
+fn overview_leads_with_sensitivity_and_skips_resolution() {
+    let read = |text: &str| -> Vec<(String, String)> {
+        crate::overview::summarize(&vec![Some(text.as_bytes().to_vec())])
+            .into_iter()
+            .map(|s| (s.label, s.value))
+            .collect()
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(
+        read(concat!(
+            "ResolutionSizeX=1920\nResolutionSizeY=1080\n",
+            "\"EIntegerSettingId::DPI\": 1200,\n",
+            "\"EFloatSettingId::XSens\": 40,\n\"EFloatSettingId::YSens\": 40,\n",
+            "\"EStringSettingId::SensScaleString\": \"cm/360\",\n",
+        )),
+        [pair("Sensitivity", "40 cm/360"), pair("DPI", "1200")]
+    );
+    assert_eq!(
+        read("FrameRateLimit=999\n"),
+        [
+            pair("Sensitivity", "Not in these files"),
+            pair("FPS limit", "999")
+        ]
+    );
+}
+
+#[test]
+fn online_game_profiles_need_no_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut g = Fixture::new().unwrap().g.clone();
+    g.online = true;
+    g.maps.clear();
+    g.exe = None;
+    g.active = None;
+    Store::put_game(&store.db, &g).unwrap();
+    let field = |v: &str| {
+        vec![Field {
+            label: "Sensitivity".into(),
+            value: v.into(),
+        }]
+    };
+    let first = store
+        .create_online(&mut g, "Ranked", "", vec![], field("0.3"))
+        .unwrap();
+    let second = store
+        .create_online(&mut g, "Casual", "", vec![], field("0.4"))
+        .unwrap();
+    assert_eq!(g.active.as_deref(), Some(first.id.as_str()));
+    store.apply(&mut g, &second.id, Decision::Check, None).unwrap();
+    assert_eq!(store.game(&g.id).unwrap().active, Some(second.id.clone()));
+    assert!(store.remove(&g, &second.id).is_err());
+    store.remove(&g, &first.id).unwrap();
+    assert_eq!(
+        store.profile(&g.id, &second.id).unwrap().settings[0].value,
+        "0.4"
+    );
 }

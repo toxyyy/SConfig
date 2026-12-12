@@ -1,6 +1,6 @@
 [package]
 name = "sconfig"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "Offline game configuration manager"
 
@@ -18,7 +18,7 @@ required-features = ["desktop"]
 tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
-tauri = { version = "2", features = [], optional = true }
+tauri = { version = "2", features = ["tray-icon"], optional = true }
 tauri-plugin-single-instance = {version="2",optional=true}
 anyhow = "1"
 base64 = "0.22"

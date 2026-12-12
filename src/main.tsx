@@ -37,6 +37,7 @@ import {
   type Decision,
   type Game,
   type Outcome,
+  type Preferences,
   type Profile,
 } from "./api";
 import { Modal, ProfileForm, Setup } from "./components";
@@ -44,6 +45,9 @@ import { Library, type Scope } from "./Library";
 import { PrismPage } from "./PrismPage";
 import { Detail } from "./Detail";
 import "./style.css";
+import "./apple.css";
+import { startLens } from "./lens";
+import { useUpdate } from "./update";
 import logo from "./logo.png";
 import { presets, parseTheme, applyTheme, type Theme } from "./themes";
 type Page = Scope | "Recovery" | "Settings" | "Prism";
@@ -67,7 +71,10 @@ function App() {
   const [query, setQuery] = useState(""),
     [retention, setRetention] = useState(20),
     [size, setSize] = useState(localStorage.getItem("covers") || "medium");
-  const [theme, setTheme] = useState(localStorage.getItem("theme") || "oled"),
+  const [theme, setTheme] = useState(() => {
+      const saved = localStorage.getItem("theme") || "oled";
+      return saved === "apple" || saved === "appleLight" ? "appleDark" : saved;
+    }),
     [report, setReport] = useState<string[]>([]);
   const [custom, setCustom] = useState<Theme | null>(() => {
     try {
@@ -76,6 +83,13 @@ function App() {
       return null;
     }
   });
+  const update = useUpdate();
+  const [prefs, setPrefs] = useState<Preferences | null>(null),
+    [startWithWindows, setStartWithWindows] = useState(false);
+  const savePrefs = (changes: Partial<Preferences>) =>
+    void run(async () =>
+      setPrefs(await call<Preferences>("preferences", changes)),
+    );
   const [autoSaveWarning, setAutoSaveWarning] = useState("");
   useEffect(() => {
     if (autoSaveWarning) {
@@ -138,6 +152,7 @@ function App() {
   }, []);
   useEffect(() => {
     void run(async () => {
+      setPrefs(await call<Preferences>("preferences"));
       setReport(await call<string[]>("recover"));
       await refreshGames();
       setBackups(await call<Profile[]>("recovery"));
@@ -247,7 +262,8 @@ function App() {
     decision: Decision = "check",
     token?: string,
   ) {
-    if (decision === "check") await call("flush", { game: game.id });
+    if (decision === "check" && !game.online)
+      await call("flush", { game: game.id });
     let out = await call<Outcome>("activate", {
       game: game.id,
       profile: p.id,
@@ -281,11 +297,15 @@ function App() {
       navigate("Library");
       search.current?.focus();
     }
-    if (e.ctrlKey && e.key.toLowerCase() === "n" && g?.maps.length) {
+    if (
+      e.ctrlKey &&
+      e.key.toLowerCase() === "n" &&
+      (g?.maps.length || g?.online)
+    ) {
       e.preventDefault();
       setDialog({ type: "form" });
     }
-    if (e.ctrlKey && e.key.toLowerCase() === "s" && g?.active) {
+    if (e.ctrlKey && e.key.toLowerCase() === "s" && g?.active && !g.online) {
       e.preventDefault();
       void run(async () => {
         await call("save", { game: g.id });
@@ -331,7 +351,7 @@ function App() {
             <button
               key={operation}
               aria-label={operation + " window"}
-              title={operation}
+              title={operation[0].toUpperCase() + operation.slice(1)}
               onClick={() => void call("windowControl", { operation })}
             >
               {operation === "minimize"
@@ -370,7 +390,7 @@ function App() {
               {page !== "Library" && !g && (
                 <>
                   <ChevronRight />
-                  {page}
+                  {page === "Prism" ? "Prism Launcher" : page}
                 </>
               )}
               {g && (
@@ -400,6 +420,15 @@ function App() {
               />
               <kbd>Ctrl F</kbd>
             </div>
+            {update && (
+              <button
+                className="update-note"
+                title="Open SConfig on GitHub"
+                onClick={() => void run(() => call("openUpdatePage"))}
+              >
+                New Update {update}
+              </button>
+            )}
             <button
               className="icon"
               title="Settings"
@@ -493,7 +522,8 @@ function App() {
                           </small>
                           <h3>{p.name}</h3>
                           <small>
-                            {date(p.created)} · {p.count} files
+                            {date(p.created)} · {p.count}{" "}
+                            {p.count === 1 ? "file" : "files"}
                           </small>
                         </div>
                         <button
@@ -532,6 +562,41 @@ function App() {
                   </div>
                 </div>
                 <section className="settings">
+                  {prefs && (
+                    <>
+                      <label>
+                        <span>
+                          <b>Keep running in the system tray</b>
+                          <small>
+                            Closing the window hides it next to the clock. Quit
+                            from the tray icon’s menu.
+                          </small>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={prefs.tray}
+                          disabled={busy}
+                          onChange={(e) =>
+                            savePrefs({ tray: e.target.checked })
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>
+                          <b>Start with Windows</b>
+                          <small>Open SConfig when you sign in.</small>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={prefs.autostart}
+                          disabled={busy}
+                          onChange={(e) =>
+                            savePrefs({ autostart: e.target.checked })
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
                   <label>
                     <span>
                       <b>Cover size</b>
@@ -545,7 +610,9 @@ function App() {
                       }}
                     >
                       {["small", "medium", "large"].map((v) => (
-                        <option key={v}>{v}</option>
+                        <option key={v} value={v}>
+                          {v[0].toUpperCase() + v.slice(1)}
+                        </option>
                       ))}
                     </select>
                   </label>
@@ -667,17 +734,7 @@ function App() {
                     Apply custom theme
                   </button>
                 </details>
-                <button
-                  onClick={() =>
-                    void run(async () => {
-                      await call("prismFolder");
-                      await refreshGames();
-                      setToast("Prism instances added.");
-                    })
-                  }
-                >
-                  Add Prism Launcher data folder…
-                </button>
+
                 <div className="note">
                   <Database />
                   <p>
@@ -722,60 +779,96 @@ function App() {
             )}
           </div>
         </main>
-        {undoRemoved && (
-          <div className="undo-toast" role="status" key={undoRemoved.expires}>
-            <div>
-              <span>{undoRemoved.game.name} removed</span>
-              <button
-                onClick={() =>
-                  void run(async () => {
-                    await call("flag", {
-                      game: undoRemoved.game.id,
-                      flag: "restore",
-                    });
-                    await refreshGames();
-                    setUndoRemoved(null);
-                  })
-                }
-              >
-                Undo
-              </button>
+        <div className="toasts">
+          {undoRemoved && (
+            <div className="undo-toast" role="status" key={undoRemoved.expires}>
+              <div>
+                <span>{undoRemoved.game.name} removed</span>
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await call("flag", {
+                        game: undoRemoved.game.id,
+                        flag: "restore",
+                      });
+                      await refreshGames();
+                      setUndoRemoved(null);
+                    })
+                  }
+                >
+                  Undo
+                </button>
+                <button
+                  className="icon"
+                  aria-label="Dismiss removal"
+                  onClick={() => setUndoRemoved(null)}
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="undo-countdown" />
+            </div>
+          )}
+          {autoSaveWarning && (
+            <div className="toast auto-save-warning" role="alert">
+              <TriangleAlert />
+              <span>{autoSaveWarning}</span>
               <button
                 className="icon"
-                aria-label="Dismiss removal"
-                onClick={() => setUndoRemoved(null)}
+                onClick={() => setAutoSaveWarning("")}
+                aria-label="Dismiss automatic save warning"
               >
                 <X />
               </button>
             </div>
-            <div className="undo-countdown" />
-          </div>
-        )}
-        {autoSaveWarning && (
-          <div className="toast auto-save-warning" role="alert">
-            <TriangleAlert />
-            <span>{autoSaveWarning}</span>
-            <button
-              className="icon"
-              onClick={() => setAutoSaveWarning("")}
-              aria-label="Dismiss automatic save warning"
-            >
-              <X />
-            </button>
-          </div>
-        )}
-        {toast && (
-          <div className="toast" role="status">
-            <CheckCircle2 />
-            {toast}
-            <button
-              className="icon"
-              aria-label="Dismiss notification"
-              onClick={() => setToast("")}
-            >
-              <X />
-            </button>
-          </div>
+          )}
+          {toast && (
+            <div className="toast" role="status">
+              <CheckCircle2 />
+              {toast}
+              <button
+                className="icon"
+                aria-label="Dismiss notification"
+                onClick={() => setToast("")}
+              >
+                <X />
+              </button>
+            </div>
+          )}
+        </div>
+        {prefs && !prefs.welcomed && (
+          <Modal
+            title="Welcome to SConfig"
+            busy={busy}
+            close={() => savePrefs({ welcomed: true })}
+          >
+            <p>
+              Closing the window keeps SConfig running in the system tray. You
+              can change this and the option below in Settings.
+            </p>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={startWithWindows}
+                onChange={(e) => setStartWithWindows(e.target.checked)}
+              />
+              Always start SConfig with Windows
+            </label>
+            <div className="modal-actions">
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  savePrefs({
+                    welcomed: true,
+                    autostart: startWithWindows || undefined,
+                  })
+                }
+              >
+                Get started
+              </button>
+            </div>
+          </Modal>
         )}
         {dialog?.type === "setup" && (
           <Setup
@@ -795,9 +888,10 @@ function App() {
           <ProfileForm
             profile={dialog.p}
             duplicate={dialog.duplicate}
+            online={g.online}
             busy={busy}
             close={() => setDialog(null)}
-            submit={(name, description, tags) =>
+            submit={(name, description, tags, settings) =>
               void run(async () => {
                 const edit = dialog.p && !dialog.duplicate;
                 await call(edit ? "edit" : "create", {
@@ -807,6 +901,7 @@ function App() {
                   name,
                   description,
                   tags,
+                  settings,
                 });
                 setDialog(null);
                 await reload();
@@ -975,6 +1070,7 @@ class ViewBoundary extends Component<
     );
   }
 }
+startLens();
 createRoot(document.getElementById("root")!).render(
   <ViewBoundary>
     <App />

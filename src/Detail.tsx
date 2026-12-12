@@ -12,21 +12,25 @@ import {
   FileCog,
   FolderOpen,
   GitCompareArrows,
+  ImagePlus,
+  ImageOff,
   Layers3,
   MoreHorizontal,
   Pencil,
+  Play,
   Plus,
   RotateCcw,
   Save,
   Trash2,
   Upload,
 } from "lucide-react";
-import { Cover, Modal, ContextMenu } from "./components";
+import { Cover, Modal, ContextMenu, menuPoint } from "./components";
 import {
   call,
   date,
   pick,
   shortPath,
+  basename,
   type Game,
   type Profile,
   type Run,
@@ -75,6 +79,10 @@ export function Detail({
       }[]
     >([]);
   const [point, setPoint] = useState({ x: 0, y: 0 });
+  // Each managed folder once, with the slot that opens it.
+  const configFolders = [
+    ...new Map(g.maps.map((m, i) => [m.root, i] as const)),
+  ];
   const [sharing, setSharing] = useState<Profile | null>(null),
     [peers, setPeers] = useState<Game[]>([]),
     [selected, setSelected] = useState<string[]>([]);
@@ -100,6 +108,9 @@ export function Detail({
       open = false;
     };
   }, [g.id, g.maps.length]);
+  const [cloudNotice, setCloudNotice] = useState(
+    () => !localStorage.getItem("cloudDismissed"),
+  );
   const active = profiles.find((p) => p.id === g.active);
   const [importing, setImporting] = useState(false),
     [sources, setSources] = useState<string[]>([]),
@@ -132,10 +143,27 @@ export function Detail({
         Game library
       </button>
       <div className="detail-head">
-        <div className="detail-art">
+        <button
+          className="detail-art"
+          title="Change cover"
+          aria-label="Change cover image"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              const [path] = await pick("cover");
+              if (!path) return;
+              await call("setCover", { game: g.id, path });
+              await reload();
+              notice("Cover updated.");
+            })
+          }
+        >
           <Cover game={g} />
-        </div>
-        <div>
+          <span className="art-edit">
+            <Pencil />
+          </span>
+        </button>
+        <div className="detail-title">
           <div className="eyebrow">{g.platform}</div>
           <h1>{g.name}</h1>
           <span className={"status " + (active ? "managed" : "")}>
@@ -143,7 +171,7 @@ export function Detail({
             {active ? active.name : "No active profile"}
           </span>
         </div>
-        {g.maps.length > 0 && (
+        {g.maps.length > 0 && !g.online && (
           <div className="file-bar">
             <button
               onClick={() => setFileDialog(true)}
@@ -171,22 +199,23 @@ export function Detail({
         )}
         {g.id.startsWith("steam-") && (
           <button
-            className="launch"
+            className="launch primary"
             onClick={() => void run(() => call("launch", { game: g.id }))}
           >
-            Launch in Steam
+            <Play />
+            Launch Game
           </button>
         )}
       </div>
-      {!localStorage.getItem("cloudDismissed") && (
+      {cloudNotice && !g.online && (
         <div className="cloud-notice">
           Launcher cloud sync may replace locally switched settings. If that
           happens, pause settings sync in your launcher after choosing which
           copy to keep.
           <button
-            onClick={(e) => {
+            onClick={() => {
               localStorage.setItem("cloudDismissed", "1");
-              e.currentTarget.parentElement?.remove();
+              setCloudNotice(false);
             }}
           >
             Dismiss
@@ -228,7 +257,7 @@ export function Detail({
           </div>
         </div>
       )}
-      {g.maps.length ? (
+      {g.maps.length || g.online ? (
         <>
           <div className="section-head">
             <div>
@@ -237,7 +266,7 @@ export function Detail({
               </h2>
             </div>
             <div className="row">
-              {profiles.length > 1 && (
+              {profiles.length > 1 && !g.online && (
                 <button
                   title="Compare profiles"
                   aria-label="Compare profiles"
@@ -252,16 +281,18 @@ export function Detail({
                   <GitCompareArrows />
                 </button>
               )}
-              <button
-                onClick={() => {
-                  setSources(g.maps.map(() => ""));
-                  setImportName("");
-                  setImporting(true);
-                }}
-              >
-                <Download />
-                Import
-              </button>
+              {!g.online && (
+                <button
+                  onClick={() => {
+                    setSources(g.maps.map(() => ""));
+                    setImportName("");
+                    setImporting(true);
+                  }}
+                >
+                  <Download />
+                  Import
+                </button>
+              )}
               <button className="primary" onClick={() => form()}>
                 <Plus />
                 Create configuration
@@ -270,7 +301,9 @@ export function Detail({
           </div>
           {!profiles.length && (
             <p className="hint">
-              Capture your current settings to create the first profile.
+              {g.online
+                ? "Create a profile and type in your in-game settings."
+                : "Capture your current settings to create the first profile."}
             </p>
           )}
           <div className="profile-grid">
@@ -279,7 +312,7 @@ export function Detail({
                 key={p.id}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setPoint({ x: e.clientX, y: e.clientY });
+                  setPoint(menuPoint(e));
                   setMenu(p);
                 }}
                 className={
@@ -295,7 +328,7 @@ export function Detail({
                     className="icon"
                     aria-label={"Options for " + p.name}
                     onClick={(e) => {
-                      setPoint({ x: e.clientX, y: e.clientY });
+                      setPoint(menuPoint(e));
                       setMenu(p);
                     }}
                   >
@@ -304,6 +337,24 @@ export function Detail({
                 </div>
                 {p.description && <p>{p.description}</p>}
                 <Overview values={p.overview} />
+                {g.online && !!p.settings?.length && (
+                  <button
+                    className="copy-settings"
+                    onClick={() =>
+                      void run(async () => {
+                        await navigator.clipboard.writeText(
+                          p
+                            .settings!.map((f) => f.label + ": " + f.value)
+                            .join("\n"),
+                        );
+                        notice("Settings copied.");
+                      })
+                    }
+                  >
+                    <Copy />
+                    Copy settings
+                  </button>
+                )}
 
                 <div className="tags">
                   {p.tags.map((t, i) => (
@@ -314,10 +365,12 @@ export function Detail({
                   <Clock3 size={13} />
                   {date(p.modified)}
                 </small>
-                <small>
-                  <FileCog size={13} />
-                  {p.count} managed {p.count === 1 ? "file" : "files"}
-                </small>
+                {!g.online && (
+                  <small>
+                    <FileCog size={13} />
+                    {p.count} managed {p.count === 1 ? "file" : "files"}
+                  </small>
+                )}
                 <button
                   className={
                     p.id === g.active ? "active-button" : "switch-button"
@@ -369,9 +422,7 @@ export function Detail({
             <ul className="path-list">
               {g.maps.map((m, i) => (
                 <li key={i}>
-                  {shortPath(m.root)}
-                  {String.fromCharCode(92)}
-                  {m.name}
+                  {shortPath(m.root)}\{m.name}
                   <button
                     className="icon"
                     aria-label={"Open folder for " + m.name}
@@ -460,6 +511,23 @@ export function Detail({
       {menu && (
         <ContextMenu point={point} close={() => setMenu(null)}>
           <div className="menu-list">
+            {!g.online &&
+              configFolders.map(([folder, slot]) => (
+                <button
+                  className="open-config"
+                  key={folder}
+                  title={shortPath(folder)}
+                  onClick={() => {
+                    setMenu(null);
+                    void run(() => call("openFolder", { game: g.id, slot }));
+                  }}
+                >
+                  <FolderOpen />
+                  Open config folder
+                  {configFolders.length > 1 &&
+                    " (" + basename(folder) + ")"}
+                </button>
+              ))}
             <button
               onClick={() =>
                 void run(async () => {
@@ -476,6 +544,7 @@ export function Detail({
                 })
               }
             >
+              <ImagePlus />
               Choose PNG thumbnail…
             </button>
             {menu.thumbnail && (
@@ -492,6 +561,7 @@ export function Detail({
                   })
                 }
               >
+                <ImageOff />
                 Remove thumbnail
               </button>
             )}
@@ -511,6 +581,7 @@ export function Detail({
                   })
                 }
               >
+                <ArrowRightLeft />
                 Copy to other instances…
               </button>
             )}
@@ -532,30 +603,40 @@ export function Detail({
               <Copy />
               Duplicate profile
             </button>
-            <button
-              onClick={() =>
-                act("openProfile", menu, "Opened the profile’s editable files.")
-              }
-            >
-              <FolderOpen />
-              Open profile folder
-            </button>
-            <button
-              onClick={() =>
-                act(
-                  "saveProfileFiles",
-                  menu,
-                  "Saved edits from the profile folder.",
-                )
-              }
-            >
-              <Save />
-              Save edits from folder
-            </button>
-            <button onClick={() => act("export", menu, "Profile exported.")}>
-              <Upload />
-              Export archive
-            </button>
+            {!g.online && (
+              <>
+                <button
+                  onClick={() =>
+                    act(
+                      "openProfile",
+                      menu,
+                      "Opened the profile’s editable files.",
+                    )
+                  }
+                >
+                  <FolderOpen />
+                  Open profile folder
+                </button>
+                <button
+                  onClick={() =>
+                    act(
+                      "saveProfileFiles",
+                      menu,
+                      "Saved edits from the profile folder.",
+                    )
+                  }
+                >
+                  <Save />
+                  Save edits from folder
+                </button>
+                <button
+                  onClick={() => act("export", menu, "Profile exported.")}
+                >
+                  <Upload />
+                  Export archive
+                </button>
+              </>
+            )}
             <button
               className="danger"
               disabled={menu.id === g.active}
@@ -666,9 +747,7 @@ export function Detail({
           </label>
           {g.maps.map((m, i) => (
             <label key={i}>
-              Destination · {shortPath(m.root)}
-              {String.fromCharCode(92)}
-              {m.name}
+              Destination · {shortPath(m.root)}\{m.name}
               <button
                 onClick={() =>
                   void run(async () => {

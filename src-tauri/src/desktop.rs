@@ -48,7 +48,6 @@ pub enum Action {
         profile: String,
         path: Option<PathBuf>,
     },
-    PrismFolder,
     PrismInstances,
     PrismCopy {
         source: String,
@@ -93,9 +92,13 @@ pub enum Action {
         game: Option<String>,
         name: String,
         platform: String,
+        #[serde(default)]
         exe: PathBuf,
+        #[serde(default)]
         files: Vec<PathBuf>,
         cover: Option<PathBuf>,
+        #[serde(default)]
+        online: bool,
     },
     Flag {
         game: String,
@@ -104,12 +107,18 @@ pub enum Action {
     Cover {
         game: String,
     },
+    SetCover {
+        game: String,
+        path: PathBuf,
+    },
     Create {
         game: String,
         name: String,
         description: String,
         tags: Vec<String>,
         source: Option<String>,
+        #[serde(default)]
+        settings: Vec<Field>,
     },
     Edit {
         game: String,
@@ -117,6 +126,14 @@ pub enum Action {
         name: String,
         description: String,
         tags: Vec<String>,
+        #[serde(default)]
+        settings: Vec<Field>,
+    },
+    OpenUpdatePage,
+    Preferences {
+        tray: Option<bool>,
+        autostart: Option<bool>,
+        welcomed: Option<bool>,
     },
     Activate {
         game: String,
@@ -283,8 +300,10 @@ fn explorer(p: &Path) -> Result<()> {
     check_path(p, false)?;
     ensure!(p.is_dir(), "Folder is missing.");
     let win = std::env::var_os("SystemRoot").context("Windows folder unavailable.")?;
+    // Explorer opens Documents instead when given a `\\?\` path.
+    let text = p.to_string_lossy();
     Command::new(PathBuf::from(win).join("explorer.exe"))
-        .arg(p)
+        .arg(text.strip_prefix(r"\\?\").unwrap_or(&text))
         .spawn()?;
     Ok(())
 }
@@ -423,6 +442,9 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                 .games()?
                 .into_iter()
                 .filter(|g| g.platform == "Prism Launcher")
+                // A deleted instance cannot be used. Its saved data stays, so it
+                // returns if the folder does.
+                .filter(|g| !g.missing() && !matches!(g.install.try_exists(), Ok(false)))
             {
                 let data = capture(&game.maps).unwrap_or_default();
                 let meta: Option<String> = store
@@ -522,15 +544,6 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                 }
             }
         }
-        Action::PrismFolder => {
-            if let Some(dir) = FileDialog::new()
-                .set_title("Choose Prism Launcher's data folder")
-                .pick_folder()
-            {
-                discovery::prism(store, &dir)?;
-            }
-            Ok(Value::Null)
-        }
         Action::Share {
             game,
             profile,
@@ -606,6 +619,7 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                         hidden: false,
                         modified: 0,
                         cover: false,
+                        online: false,
                     };
                     Store::put_game(&store.db, &launcher)?;
                 }
@@ -690,23 +704,93 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                 .spawn()?;
             Ok(Value::Null)
         }
+        Action::Preferences {
+            tray,
+            autostart,
+            welcomed,
+        } => {
+            if let Some(on) = autostart {
+                crate::startup::set(on)?;
+            }
+            if let Some(on) = tray {
+                store.set_flag("tray", on)?;
+                crate::show_tray(app, on)?;
+            }
+            if let Some(on) = welcomed {
+                store.set_flag("welcomed", on)?;
+            }
+            Ok(json!({
+                "tray": store.flag("tray", true),
+                "autostart": crate::startup::enabled(),
+                "welcomed": store.flag("welcomed", false),
+            }))
+        }
+        Action::OpenUpdatePage => {
+            let root = std::env::var_os("SystemRoot").context("Windows folder unavailable.")?;
+            Command::new(PathBuf::from(root).join("explorer.exe"))
+                .arg("https://github.com/toxyyy/SConfig")
+                .spawn()?;
+            Ok(Value::Null)
+        }
         Action::Scan => {
             let count = discovery::scan(store)?;
             let roots = discovery::KnownFolders {
                 documents: app.path().document_dir().ok(),
                 roaming: app.path().data_dir().ok(),
             };
+            let mut prism_roots = std::collections::HashSet::new();
             if let Some(d) = &roots.roaming {
-                let p = d.join("PrismLauncher");
-                if p.join("prismlauncher.cfg").is_file() {
-                    let _ = discovery::prism(store, &p);
+                prism_roots.insert(d.join("PrismLauncher"));
+            }
+            if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+                let d = PathBuf::from(d);
+                prism_roots.insert(d.join("PrismLauncher"));
+                prism_roots.insert(d.join("Programs/PrismLauncher"));
+            }
+            for game in store.games()? {
+                if matches!(game.platform.as_str(), "Prism" | "Prism Launcher") {
+                    prism_roots.insert(if game.platform == "Prism" {
+                        game.install.clone()
+                    } else {
+                        game.install
+                            .parent()
+                            .and_then(Path::parent)
+                            .unwrap_or(&game.install)
+                            .to_owned()
+                    });
+                    if let Some(exe) = game.exe.and_then(|p| p.parent().map(Path::to_owned)) {
+                        prism_roots.insert(exe);
+                    }
+                }
+            }
+            for root in prism_roots {
+                if root.join("prismlauncher.cfg").is_file() {
+                    let _ = discovery::prism(store, &root);
                 }
             }
             for mut g in store.games()? {
-                if g.maps.is_empty() {
+                if g.maps.is_empty() && !g.online {
                     let (exe, c) = discovery::candidates(&g, &roots);
-                    if let (Some(e), [one]) = (exe, c.as_slice()) {
-                        discovery::configure(store, &mut g, &one.files, e)?;
+                    // With several sets (accounts, engine versions), the newest is in use.
+                    if let (Some(e), Some(one)) = (exe, c.first()) {
+                        // One unreadable game must not stop the scan.
+                        let _ = discovery::configure(store, &mut g, &one.files, e);
+                    }
+                } else if !g.online && g.platform != "Prism Launcher" && !g.missing() {
+                    // Pick up settings files that belong with the ones already managed.
+                    let managed: HashSet<_> = g
+                        .maps
+                        .iter()
+                        .filter_map(|m| m.destination().ok())
+                        .collect();
+                    let known = |p: &PathBuf| fs::canonicalize(p).is_ok_and(|p| managed.contains(&p));
+                    let (_, c) = discovery::candidates(&g, &roots);
+                    if let Some(set) = c.iter().find(|c| c.files.iter().any(known)) {
+                        let more: Vec<_> =
+                            set.files.iter().filter(|p| !known(p)).cloned().collect();
+                        if !more.is_empty() {
+                            let _ = store.add_files(&mut g, &more);
+                        }
                     }
                 }
                 if g.maps.len() > 0
@@ -735,7 +819,11 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
             let mut profiles = vec![];
             for p in store.profiles(Some(&game), false)? {
                 let mut v = serde_json::to_value(&p)?;
-                v["overview"] = json!(sconfig::overview::summarize(&store.load(&p, g.maps.len())?));
+                v["overview"] = if g.online {
+                    json!(p.settings)
+                } else {
+                    json!(sconfig::overview::summarize(&store.load(&p, g.maps.len())?))
+                };
                 let image: Option<Vec<u8>> = store
                     .db
                     .query_row("SELECT bytes FROM media WHERE id=?", [&p.id], |r| r.get(0))
@@ -770,7 +858,50 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
             exe,
             files,
             cover,
+            online,
         } => {
+            if online {
+                let mut g = match game {
+                    Some(existing) => {
+                        let g = store.game(&existing)?;
+                        ensure!(g.maps.is_empty(), "This game is already configured.");
+                        g
+                    }
+                    None => Game {
+                        id: id(),
+                        name: String::new(),
+                        platform: String::new(),
+                        install: PathBuf::new(),
+                        exe: None,
+                        maps: vec![],
+                        active: None,
+                        favorite: false,
+                        hidden: false,
+                        modified: 0,
+                        cover: false,
+                        online: true,
+                    },
+                };
+                let cover = cover
+                    .map(|p| {
+                        ensure!(s.grants.cover.contains(&p), "Select cover artwork first.");
+                        discovery::artwork(&p)
+                    })
+                    .transpose()?;
+                g.name = title(&name)?;
+                g.platform = title(&platform)?;
+                g.online = true;
+                g.modified = now();
+                g.cover |= cover.is_some();
+                let tx = store.db.transaction()?;
+                Store::put_game(&tx, &g)?;
+                if let Some(b) = cover {
+                    tx.execute("UPDATE games SET artwork=? WHERE id=?", params![b, g.id])?;
+                }
+                tx.execute("DELETE FROM excluded WHERE id=?", [&g.id])?;
+                tx.commit()?;
+                return Ok(json!(g.id));
+            }
             ensure!(
                 s.grants.exe.contains(&exe)
                     && exe
@@ -821,6 +952,7 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                     hidden: false,
                     modified: 0,
                     cover: false,
+                    online: false,
                 }
             };
             let cover = cover
@@ -863,6 +995,21 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                 _ => bail!("Unknown library flag."),
             };
             Store::put_game(&store.db, &g)?;
+            Ok(Value::Null)
+        }
+        Action::SetCover { game, path } => {
+            ensure!(s.grants.cover.contains(&path), "Choose an image first.");
+            let bytes = discovery::artwork(&path)?;
+            let mut g = store.game(&game)?;
+            g.cover = true;
+            g.modified = now();
+            let tx = store.db.transaction()?;
+            Store::put_game(&tx, &g)?;
+            tx.execute(
+                "UPDATE games SET artwork=? WHERE id=?",
+                params![bytes, game],
+            )?;
+            tx.commit()?;
             Ok(Value::Null)
         }
         Action::Cover { game } => {
@@ -921,8 +1068,18 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
             description,
             tags,
             source,
+            settings,
         } => {
             let mut g = store.game(&game)?;
+            if g.online {
+                return Ok(json!(store.create_online(
+                    &mut g,
+                    &name,
+                    &description,
+                    tags,
+                    settings
+                )?));
+            }
             Ok(json!(store.create(
                 &mut g,
                 &name,
@@ -937,13 +1094,20 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
             name,
             description,
             tags,
+            settings,
         } => {
-            store.ready(&store.game(&game)?)?;
+            let g = store.game(&game)?;
+            if !g.online {
+                store.ready(&g)?;
+            }
             let mut p = store.profile(&game, &profile)?;
             ensure!(!p.recovery, "Recovery points are immutable.");
             p.name = title(&name)?;
             p.description = description;
             p.tags = tags;
+            if g.online {
+                p.settings = settings;
+            }
             p.modified = now();
             Store::put_profile(&store.db, &p)?;
             Ok(Value::Null)
@@ -1192,7 +1356,7 @@ pub async fn request(app: AppHandle, action: Action) -> Result<Value, String> {
             .map_err(|_| "The library is busy after a failure. Restart SConfig.".to_string())?;
         let refresh = matches!(
             &action,
-            Action::Scan | Action::Register { .. } | Action::AddFiles { .. } | Action::PrismFolder
+            Action::Scan | Action::Register { .. } | Action::AddFiles { .. }
         );
         let kind = std::mem::discriminant(&action);
         let result = execute(&mut s, &app, action);

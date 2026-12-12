@@ -13,8 +13,9 @@ import {
   SlidersHorizontal,
   Star,
   SwitchCamera,
+  Trash2,
 } from "lucide-react";
-import { Cover, ContextMenu } from "./components";
+import { Cover, ContextMenu, menuPoint } from "./components";
 import { call, type Game, type Profile, type Run } from "./api";
 export type Scope = "Library" | "Hidden";
 export function Library({
@@ -58,7 +59,7 @@ export function Library({
               (scope === "Hidden" ? g.hidden : !g.hidden)) &&
             g.name.toLowerCase().includes(query.toLowerCase()) &&
             (filter === "All games" ||
-              (filter === "Configured") === !!g.maps.length),
+              (filter === "Configured") === !!(g.maps.length || g.online)),
         )
         .sort(
           (a, b) =>
@@ -70,8 +71,8 @@ export function Library({
     [games, scope, query, sort, filter],
   );
   const [point, setPoint] = useState({ x: 0, y: 0 });
-  function context(g: Game, x: number, y: number) {
-    setPoint({ x, y });
+  function context(g: Game, at: { x: number; y: number }) {
+    setPoint(at);
     void run(async () => {
       setProfiles(await call<Profile[]>("detail", { game: g.id }));
       setMenu(g);
@@ -88,11 +89,9 @@ export function Library({
           <h1>
             {query.trim()
               ? "Search results"
-              : scope === "Library"
-                ? "Game library"
-                : scope === "Hidden"
-                  ? "Hidden games"
-                  : "Favorites"}
+              : scope === "Hidden"
+                ? "Hidden games"
+                : "Game library"}
           </h1>
         </div>
         <div className="row">
@@ -175,7 +174,7 @@ export function Library({
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                context(g, e.clientX, e.clientY);
+                context(g, menuPoint(e));
               }}
             >
               <button
@@ -193,14 +192,16 @@ export function Library({
                     )}
                   </h3>
                   <span
-                    className={"status " + (g.maps.length ? "managed" : "")}
+                    className={
+                      "status " + (g.maps.length || g.online ? "managed" : "")
+                    }
                   >
                     <i />
                     {g.id === "prism-launcher"
                       ? "Browse instances"
                       : g.active
                         ? g.activeName || "Active configuration"
-                        : g.maps.length
+                        : g.maps.length || g.online
                           ? "Configured"
                           : "Needs setup"}
                   </span>
@@ -210,7 +211,7 @@ export function Library({
                 className="card-menu icon"
                 disabled={busy}
                 aria-label={"Options for " + g.name}
-                onClick={(e) => context(g, e.clientX, e.clientY)}
+                onClick={(e) => context(g, menuPoint(e))}
               >
                 <Ellipsis />
               </button>
@@ -307,6 +308,7 @@ export function Library({
               setMenu(null);
             }}
           >
+            <Trash2 />
             Remove game…
           </button>
           {!!profiles.length && (

@@ -1,7 +1,4 @@
 @import "tailwindcss";
-.launch {
-  margin-left: auto;
-}
 .diff {
   width: 100%;
   overflow-x: auto;
@@ -105,7 +102,6 @@ textarea:focus-visible {
 button svg,
 .eyebrow svg,
 header svg,
-footer svg,
 .local svg,
 .file-bar svg,
 .toast svg {
@@ -356,6 +352,76 @@ h3 {
 .row {
   gap: 8px;
 }
+/* Long names without spaces must wrap instead of widening the page. */
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+.detail-head > div,
+.profile-card,
+.spread > h3,
+.spread > span {
+  min-width: 0;
+}
+.spread > button {
+  flex: none;
+}
+.launch {
+  white-space: nowrap;
+}
+.update-note {
+  flex: none;
+  background: transparent;
+  border-color: transparent;
+  color: var(--blue);
+  font-size: 12px;
+}
+.online-toggle {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 12px !important;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.online-toggle:has(input:checked) {
+  border-color: var(--blue);
+}
+.online-toggle > svg {
+  flex: none;
+  color: var(--blue);
+}
+.online-toggle > span {
+  flex: 1;
+}
+.online-toggle small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.online-toggle input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.fields {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+.field-row {
+  display: grid;
+  grid-template-columns: 2fr 3fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.copy-settings {
+  margin-bottom: 4px;
+}
 .tools {
   margin: 26px 0 18px;
   padding: 12px 0;
@@ -507,8 +573,7 @@ select {
 .status.managed i {
   background: var(--green);
 }
-.card-menu,
-.fav-mark {
+.card-menu {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -519,40 +584,9 @@ select {
   width: 28px;
   height: 28px;
 }
-.fav-mark {
-  left: 8px;
-  right: auto;
-  fill: #f9c466;
-  color: #f9c466;
-  background: transparent;
-}
 .games-list {
   display: grid;
   gap: 7px;
-}
-.games-list .game-open {
-  flex-direction: row;
-  align-items: center;
-}
-.games-list .cover {
-  width: 60px;
-  height: 74px;
-}
-.games-list .cover b {
-  display: none;
-}
-.games-list .card-info {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  flex: 1;
-  padding-right: 50px;
-}
-.games-list .card-info h3 {
-  flex: 1;
-}
-.games-list .card-menu {
-  top: 22px;
 }
 .empty {
   border: 1px dashed var(--border);
@@ -620,14 +654,6 @@ dialog p {
   border-block: 1px solid var(--border);
   padding: 10px 0;
 }
-.file-bar > span {
-  flex: 1;
-  font-size: 12px;
-  color: var(--muted);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .section-head {
   margin: 30px 0 16px;
 }
@@ -635,8 +661,7 @@ dialog p {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 14px;
 }
-.profile-card,
-.create-card {
+.profile-card {
   padding: 18px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -679,8 +704,7 @@ dialog p {
   color: var(--muted);
   font-size: 11px;
 }
-.profile-card small,
-footer span {
+.profile-card small {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -700,18 +724,6 @@ footer span {
   color: var(--green);
   background: #1e3533;
   border-color: #36524a;
-}
-.create-card {
-  border-style: dashed;
-  align-items: center;
-  justify-content: center;
-  min-height: 170px;
-  color: var(--muted);
-  background: transparent;
-}
-.create-card svg {
-  width: 23px;
-  height: 23px;
 }
 .change-bar,
 .note {
@@ -791,16 +803,6 @@ footer span {
   flex: none;
   color: var(--blue);
 }
-footer {
-  border-top: 1px solid var(--border);
-  padding: 7px 22px;
-  display: flex;
-  justify-content: space-between;
-}
-footer svg {
-  width: 13px;
-  color: var(--green);
-}
 dialog {
   position: fixed;
   inset: 0;
@@ -816,7 +818,7 @@ dialog {
   overflow: auto;
 }
 dialog::backdrop {
-  background: #070b12bb;
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
 }
 dialog .modal-head {
   margin-bottom: 16px;
@@ -888,17 +890,24 @@ dialog h4 {
 .error svg {
   color: #eaaa67;
 }
-.toast {
+.toasts {
   position: fixed;
-  bottom: 36px;
   right: 20px;
+  bottom: 24px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: min(480px, calc(100vw - 32px));
+}
+.toast {
   border: 1px solid var(--border);
   background: var(--panel);
   border-radius: 9px;
   padding: 10px 12px;
   gap: 10px;
   box-shadow: 0 8px 24px #0005;
-  z-index: 3;
 }
 .toast > svg {
   color: var(--green);
@@ -927,6 +936,10 @@ summary {
   }
   .content {
     padding: 25px 20px;
+  }
+  nav button {
+    white-space: nowrap;
+    padding-inline: 9px;
   }
   .row {
     gap: 6px;
@@ -965,7 +978,8 @@ main {
   margin: 0 auto;
 }
 .settings,
-.theme-import {
+.theme-import,
+.settings ~ .note {
   max-width: 820px;
 }
 .settings {
@@ -996,14 +1010,14 @@ main {
   border-radius: 10px;
   margin: 20px 0;
 }
-.theme-import > * {
+.theme-import > :not(summary) {
   margin-top: 10px;
 }
 .context-menu {
   position: fixed;
   z-index: 10;
   width: 260px;
-  max-height: calc(100vh - 16px);
+  max-height: calc(100vh - 46px);
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--border);
@@ -1078,9 +1092,14 @@ main {
   color: #216342;
 }
 .detail-head {
+  flex-wrap: wrap;
   gap: 20px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--border);
+}
+/* Keeps the title readable: the actions wrap below it in a narrow window. */
+.detail-head > .detail-title {
+  flex: 1 1 260px;
 }
 .detail-head h1 {
   font-size: 32px;
@@ -1280,6 +1299,10 @@ nav button[aria-current] {
 .settings-overview details .overview {
   margin: 12px 0 0;
 }
+dialog::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 10px;
+}
 .settings-overview .overview:empty {
   display: none;
 }
@@ -1373,20 +1396,28 @@ nav button[aria-current] {
   transform: translateY(0) scale(1);
 }
 .games-list .game-card {
+  min-height: 76px;
+}
+/* The open button covers the whole row, so every part of it is clickable and
+   the button stays focusable. The other two controls sit on top of it. */
+.games-list .game-open {
   display: grid;
-  grid-template-columns: 60px 34px minmax(120px, 1fr) auto 34px;
+  grid-template-columns: 60px 34px minmax(0, 1fr) auto 34px;
   align-items: center;
   gap: 12px;
   padding-right: 14px;
-  min-height: 76px;
 }
-.games-list .game-open,
 .games-list .card-info {
   display: contents;
 }
 .games-list .cover {
   grid-column: 1;
   grid-row: 1;
+  width: 60px;
+  height: 74px;
+}
+.games-list .cover b {
+  display: none;
 }
 .games-list .card-info > small {
   display: none;
@@ -1400,17 +1431,24 @@ nav button[aria-current] {
   grid-column: 4;
   grid-row: 1;
 }
+.games-list .favorite-button,
+.games-list .card-menu {
+  top: calc(50% - 17px);
+  width: 34px;
+  height: 34px;
+  transform: none;
+}
 .games-list .favorite-button {
-  grid-column: 2;
-  grid-row: 1;
-  position: static;
+  left: 72px;
   background: transparent;
   border: 0;
+  color: var(--muted);
+}
+.games-list .favorite-button.selected {
+  color: #e8a93a;
 }
 .games-list .card-menu {
-  grid-column: 5;
-  grid-row: 1;
-  position: static;
+  right: 14px;
 }
 .games-list .game-card:focus-within {
   outline: 2px solid var(--blue);
@@ -1427,12 +1465,7 @@ nav button[aria-current] {
   color: var(--muted);
 }
 .undo-toast {
-  position: fixed;
-  right: 22px;
-  bottom: 24px;
-  z-index: 12;
   min-width: 300px;
-  max-width: min(480px, calc(100vw - 32px));
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--panel);
@@ -1528,7 +1561,7 @@ nav button[aria-current] {
   padding: 0;
 }
 .source-grid {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
 }
 .source-grid .instance-art {
   max-width: 90px;
@@ -1558,4 +1591,103 @@ dialog:has(.source-grid) {
   }
 }
 
-.auto-save-warning{bottom:90px;max-width:500px}.auto-save-warning>svg{color:#e9b66d}
+.auto-save-warning > svg {
+  color: #e9b66d;
+}
+
+
+:root[data-surface="oled"] nav button[aria-current],
+:root[data-surface="oled"] .profile-card .switch-button,
+:root[data-surface="oled"] .active-button:disabled,
+:root[data-surface="oled"] .card-menu,
+:root[data-surface="oled"] .favorite-button,
+:root[data-surface="oled"] .seg button[aria-pressed="true"] {
+  background: #000;
+}
+
+.settings input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+/* Scrollbars drawn by the app instead of the Windows default. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background-color: var(--accent);
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+/* Only the area under the title bar scrolls, so the scrollbar starts there. */
+#root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+body {
+  overflow: hidden;
+}
+.window-chrome {
+  flex: none;
+}
+.shell {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.shell > aside {
+  top: 0;
+}
+
+/* The cover on a game page doubles as the "change cover" button. */
+button.detail-art {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+button.detail-art .cover {
+  width: 100%;
+}
+.art-edit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0009;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.art-edit svg {
+  width: 22px;
+  height: 22px;
+}
+button.detail-art:hover:not(:disabled) .art-edit,
+button.detail-art:focus-visible .art-edit {
+  opacity: 1;
+}
+
+.context-menu button.open-config {
+  color: #3fbf5f;
+  font-weight: 600;
+}

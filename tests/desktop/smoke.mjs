@@ -159,6 +159,8 @@ try {
     () => evaluate("document.title.startsWith('SConfig')"),
     "document loaded",
   );
+  // First run asks about starting with Windows; leave it unchecked.
+  await click("button", "Get started");
   assert.ok(fs.existsSync(path.join(root, "SConfigData", "library.sqlite3")));
   await until(
     () =>
@@ -189,6 +191,14 @@ try {
         "})",
     );
   const openFixture = async () => {
+    // A click on a button that is still disabled by the startup scan is lost.
+    await until(
+      () =>
+        evaluate(
+          "document.querySelector('[data-game-id=fixture-game] .game-open')?.disabled === false",
+        ),
+      "fixture card ready",
+    );
     await evaluate(
       "document.querySelector('[data-game-id=fixture-game] .game-open').click()",
     );
@@ -286,6 +296,50 @@ try {
   assert.ok(
     thumb.w <= 76 && thumb.h <= 76 && thumb.offset < 3,
     JSON.stringify(thumb),
+  );
+  assert.equal(
+    overview.find((s) => s.label === "Overall quality").value,
+    "Medium (estimated)",
+  );
+  assert.equal(
+    await evaluate(
+      "getComputedStyle(document.querySelector('aside')).backgroundColor",
+    ),
+    "rgb(0, 0, 0)",
+  );
+  assert.equal(
+    await evaluate(
+      "getComputedStyle(document.querySelector('.profile-card')).backgroundColor",
+    ),
+    "rgb(0, 0, 0)",
+  );
+  assert.equal(
+    await evaluate("getComputedStyle(document.documentElement,'::-webkit-scrollbar').width"),
+    "12px",
+  );
+  fs.writeFileSync(
+    ini,
+    settings.replace("Texture=2", "Texture=0").replace("Shadow=1", "Shadow=0"),
+  );
+  await until(
+    async () =>
+      (await request("detail", { game: "fixture-game" }))
+        .find((p) => p.id === active)
+        ?.overview.find((s) => s.label === "Overall quality")?.value ===
+      "Low (estimated)",
+    "low quality estimate",
+  );
+  fs.writeFileSync(
+    ini,
+    settings.replace("Texture=2", "Texture=3").replace("Shadow=1", "Shadow=4"),
+  );
+  await until(
+    async () =>
+      (await request("detail", { game: "fixture-game" }))
+        .find((p) => p.id === active)
+        ?.overview.find((s) => s.label === "Overall quality")?.value ===
+      "High (estimated)",
+    "high quality estimate",
   );
   await screenshot("profiles");
   await click(".crumb button", "Library");
@@ -424,6 +478,12 @@ try {
   console.log(
     "PASS: OLED, title chrome, automatic save, rounded overview, ADS/graphics, centered thumbnail, history, remove/undo, list stars, hidden/global search, grouped Prism UI.",
   );
+  // Closing hides to the tray by default and the app keeps running.
+  await request("windowControl", { operation: "close" });
+  await wait(1000);
+  assert.equal(app.exitCode, null, "close must not quit");
+  assert.equal((await request("preferences")).tray, true);
+  console.log("PASS: closing the window keeps SConfig running.");
   console.log("Screenshots:", root);
 } catch (e) {
   console.error(e);

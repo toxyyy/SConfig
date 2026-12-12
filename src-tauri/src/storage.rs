@@ -39,6 +39,14 @@ pub struct Game {
     pub hidden: bool,
     pub modified: i64,
     pub cover: bool,
+    /// Settings live on the game's servers: profiles hold typed values, not files.
+    #[serde(default)]
+    pub online: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Field {
+    pub label: String,
+    pub value: String,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Profile {
@@ -51,13 +59,37 @@ pub struct Profile {
     pub modified: i64,
     pub count: usize,
     pub recovery: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<Field>,
 }
 
 pub struct Store {
     pub db: Connection,
     pub dir: PathBuf,
 }
+impl Game {
+    /// True when a managed folder was deleted or moved, such as a removed launcher instance.
+    pub fn missing(&self) -> bool {
+        self.maps
+            .iter()
+            .any(|m| matches!(m.root.try_exists(), Ok(false)))
+    }
+}
 impl Store {
+    pub fn flag(&self, key: &str, default: bool) -> bool {
+        self.db
+            .query_row("SELECT value FROM prefs WHERE key=?", [key], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map_or(default, |v| v != 0)
+    }
+    pub fn set_flag(&self, key: &str, value: bool) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO prefs VALUES(?,?)",
+            params![key, value as i64],
+        )?;
+        Ok(())
+    }
     pub fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let db = Connection::open(dir.join("library.sqlite3"))?;
@@ -125,6 +157,13 @@ impl Store {
                 && p.tags.iter().all(|t| t.len() <= 80),
             "Description or tags are too long."
         );
+        ensure!(
+            p.settings.len() <= 40
+                && p.settings
+                    .iter()
+                    .all(|f| f.label.len() <= 80 && f.value.len() <= 1024),
+            "Use up to 40 settings with shorter names and values."
+        );
         db.execute("INSERT INTO profiles(id,game,recovery,data) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",params![p.id,p.game,p.recovery,serde_json::to_string(p)?])?;
         Ok(())
     }
@@ -171,6 +210,7 @@ impl Store {
             modified: now(),
             count: g.maps.len(),
             recovery,
+            settings: vec![],
         })
     }
     pub fn retain(&self) -> Result<usize> {
@@ -194,6 +234,23 @@ impl Store {
             "An interrupted switch needs recovery. Close the game and retry recovery."
         );
         Ok(())
+    }
+    /// Adds a typed profile to an online game. The first one becomes active.
+    pub fn create_online(
+        &mut self,
+        g: &mut Game,
+        name: &str,
+        description: &str,
+        tags: Vec<String>,
+        settings: Vec<Field>,
+    ) -> Result<Profile> {
+        ensure!(g.online, "This game manages configuration files.");
+        let mut p = Self::make(g, name, false)?;
+        p.description = description.into();
+        p.tags = tags;
+        p.settings = settings;
+        self.insert_snapshot(g, &p, &vec![], true)?;
+        Ok(p)
     }
     pub fn create(
         &mut self,

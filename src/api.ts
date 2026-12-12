@@ -12,7 +12,9 @@ export type Game = {
   hidden: boolean;
   modified: number;
   cover: boolean;
+  online?: boolean;
 };
+export type Field = { label: string; value: string };
 export type Profile = {
   gameName?: string;
   overview?: { label: string; value: string; group?: string }[];
@@ -26,6 +28,7 @@ export type Profile = {
   modified: number;
   count: number;
   recovery: boolean;
+  settings?: Field[];
 };
 export type Decision = "check" | "save" | "discard";
 export type Outcome =
@@ -47,3 +50,8 @@ export const basename = (path: string) => path.split(/[\\/]/).at(-1) || path;
 export const pick = (field: string, game?: string, folder = false) =>
   call<string[]>("pick", { field, game, folder });
 export type Run = (fn: () => Promise<void>) => Promise<void>;
+export type Preferences = {
+  tray: boolean;
+  autostart: boolean;
+  welcomed: boolean;
+};

@@ -2,8 +2,8 @@ export type Setting = { label: string; value: string; group?: string };
 export function Overview({ values = [] }: { values?: Setting[] }) {
   const list = (items: Setting[]) => (
     <dl className="overview">
-      {items.map((v) => (
-        <div key={v.label}>
+      {items.map((v, i) => (
+        <div key={i}>
           <dt>{v.label}</dt>
           <dd>{v.value}</dd>
         </div>
