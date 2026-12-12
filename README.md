@@ -4,7 +4,7 @@ Switch between game settings profiles in one click. A local Windows app for sens
 
 **[Download the latest version](https://github.com/toxyyy/SConfig/releases/latest)**
 
-![Game library](docs/library.png)
+![Game library](docs/library.webp)
 
 ## Profiles per game
 
@@ -15,8 +15,6 @@ Keep separate setups for ranked, scrims or a friend who borrows your PC. Sensiti
 ## Online games too
 
 For games that keep settings on their servers, save your sensitivity, DPI and crosshair code and copy them when needed.
-
-![Profile for an online game](docs/online.png)
 
 ## Features
 
@@ -33,8 +31,6 @@ For games that keep settings on their servers, save your sensitivity, DPI and cr
 3. Close the game, then switch profiles.
 
 Your data stays on your PC, in `%LOCALAPPDATA%\local.sconfig.configmanager`. Run with `--portable` to keep it next to the app.
-
-*The games in these screenshots are made up.*
 
 ## Development
 
