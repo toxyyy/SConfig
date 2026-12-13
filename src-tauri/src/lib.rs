@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod comparison;
+pub mod covers;
 pub mod discovery;
 pub mod files;
 pub mod migration;

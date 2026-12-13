@@ -1,4 +1,4 @@
-use crate::{archive, discovery, files::*, storage::*, switching::Decision, updater};
+use crate::{archive, covers, discovery, files::*, storage::*, switching::Decision, updater};
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use notify::RecommendedWatcher;
@@ -109,7 +109,17 @@ pub enum Action {
     },
     SetCover {
         game: String,
+        image: String,
+    },
+    CoverFile {
         path: PathBuf,
+    },
+    CoverSearch {
+        query: String,
+    },
+    Reorder {
+        game: String,
+        order: Vec<String>,
     },
     Create {
         game: String,
@@ -747,76 +757,8 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
                 .spawn()?;
             Ok(Value::Null)
         }
-        Action::Scan => {
-            let count = discovery::scan(store)?;
-            let roots = discovery::KnownFolders {
-                documents: app.path().document_dir().ok(),
-                roaming: app.path().data_dir().ok(),
-            };
-            let mut prism_roots = std::collections::HashSet::new();
-            if let Some(d) = &roots.roaming {
-                prism_roots.insert(d.join("PrismLauncher"));
-            }
-            if let Some(d) = std::env::var_os("LOCALAPPDATA") {
-                let d = PathBuf::from(d);
-                prism_roots.insert(d.join("PrismLauncher"));
-                prism_roots.insert(d.join("Programs/PrismLauncher"));
-            }
-            for game in store.games()? {
-                if matches!(game.platform.as_str(), "Prism" | "Prism Launcher") {
-                    prism_roots.insert(if game.platform == "Prism" {
-                        game.install.clone()
-                    } else {
-                        game.install
-                            .parent()
-                            .and_then(Path::parent)
-                            .unwrap_or(&game.install)
-                            .to_owned()
-                    });
-                    if let Some(exe) = game.exe.and_then(|p| p.parent().map(Path::to_owned)) {
-                        prism_roots.insert(exe);
-                    }
-                }
-            }
-            for root in prism_roots {
-                if root.join("prismlauncher.cfg").is_file() {
-                    let _ = discovery::prism(store, &root);
-                }
-            }
-            for mut g in store.games()? {
-                if g.maps.is_empty() && !g.online {
-                    let (exe, c) = discovery::candidates(&g, &roots);
-                    // With several sets (accounts, engine versions), the newest is in use.
-                    if let (Some(e), Some(one)) = (exe, c.first()) {
-                        // One unreadable game must not stop the scan.
-                        let _ = discovery::configure(store, &mut g, &one.files, e);
-                    }
-                } else if !g.online && g.platform != "Prism Launcher" && !g.missing() {
-                    // Pick up settings files that belong with the ones already managed.
-                    let managed: HashSet<_> = g
-                        .maps
-                        .iter()
-                        .filter_map(|m| m.destination().ok())
-                        .collect();
-                    let known = |p: &PathBuf| fs::canonicalize(p).is_ok_and(|p| managed.contains(&p));
-                    let (_, c) = discovery::candidates(&g, &roots);
-                    if let Some(set) = c.iter().find(|c| c.files.iter().any(known)) {
-                        let more: Vec<_> =
-                            set.files.iter().filter(|p| !known(p)).cloned().collect();
-                        if !more.is_empty() {
-                            let _ = store.add_files(&mut g, &more);
-                        }
-                    }
-                }
-                if g.maps.len() > 0
-                    && g.active.is_none()
-                    && store.profiles(Some(&g.id), false)?.is_empty()
-                {
-                    store.create(&mut g, "Original settings", "", vec![], None)?;
-                }
-            }
-            Ok(json!(count))
-        }
+        // Handled by `scan_library`, which locks the library only while it writes.
+        Action::Scan => bail!("Unknown scan action."),
         Action::Recovery => {
             let names: std::collections::HashMap<_, _> =
                 store.games()?.into_iter().map(|g| (g.id, g.name)).collect();
@@ -1012,9 +954,40 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
             Store::put_game(&store.db, &g)?;
             Ok(Value::Null)
         }
-        Action::SetCover { game, path } => {
+        Action::CoverFile { path } => {
             ensure!(s.grants.cover.contains(&path), "Choose an image first.");
-            let bytes = discovery::artwork(&path)?;
+            check_path(&path, false)?;
+            ensure!(
+                fs::metadata(&path)?.len() <= 16 * 1024 * 1024,
+                "Choose an image under 16 MiB."
+            );
+            let bytes = read_file(&path)?.unwrap_or_default();
+            let kind = if bytes.starts_with(b"\x89PNG") {
+                "png"
+            } else {
+                ensure!(
+                    bytes.starts_with(&[0xff, 0xd8, 0xff]),
+                    "Choose a PNG or JPEG cover."
+                );
+                "jpeg"
+            };
+            Ok(json!(format!(
+                "data:image/{kind};base64,{}",
+                STANDARD.encode(bytes)
+            )))
+        }
+        Action::Reorder { game, order } => {
+            store.set_order(&game, &order)?;
+            Ok(Value::Null)
+        }
+        // Handled by `online` before the library is locked.
+        Action::CoverSearch { .. } => bail!("Unknown cover action."),
+        Action::SetCover { game, image } => {
+            let bytes = STANDARD.decode(image).context("Unreadable cover image.")?;
+            ensure!(
+                bytes.len() <= 4 * 1024 * 1024 && bytes.starts_with(&[0xff, 0xd8, 0xff]),
+                "Unreadable cover image."
+            );
             let mut g = store.game(&game)?;
             g.cover = true;
             g.modified = now();
@@ -1360,6 +1333,9 @@ fn execute(s: &mut Session, app: &AppHandle, action: Action) -> Result<Value> {
 }
 
 fn update(app: &AppHandle, action: Action) -> Result<Value> {
+    if let Action::CoverSearch { query } = &action {
+        return Ok(serde_json::to_value(covers::search(query)?)?);
+    }
     let current = env!("CARGO_PKG_VERSION");
     if matches!(action, Action::CheckUpdate) {
         // The installed version is shown even when GitHub cannot be reached.
@@ -1381,13 +1357,118 @@ fn update(app: &AppHandle, action: Action) -> Result<Value> {
     Ok(Value::Null)
 }
 
+fn session(app: &AppHandle) -> Result<std::sync::MutexGuard<'_, Session>> {
+    app.state::<Mutex<Session>>()
+        .inner()
+        .lock()
+        .map_err(|_| anyhow::anyhow!("The library is busy after a failure. Restart SConfig."))
+}
+
+/// Looking for settings files walks many folders, so the library stays usable
+/// meanwhile: the lock is taken for the writes and released for the searching.
+fn scan_library(app: &AppHandle) -> Result<Value> {
+    let roots = discovery::KnownFolders {
+        documents: app.path().document_dir().ok(),
+        roaming: app.path().data_dir().ok(),
+    };
+    let (count, games) = {
+        let mut s = session(app)?;
+        let store = &mut s.store;
+        let count = discovery::scan(store)?;
+        let mut prism_roots = HashSet::new();
+        if let Some(d) = &roots.roaming {
+            prism_roots.insert(d.join("PrismLauncher"));
+        }
+        if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+            let d = PathBuf::from(d);
+            prism_roots.insert(d.join("PrismLauncher"));
+            prism_roots.insert(d.join("Programs/PrismLauncher"));
+        }
+        for game in store.games()? {
+            if matches!(game.platform.as_str(), "Prism" | "Prism Launcher") {
+                prism_roots.insert(if game.platform == "Prism" {
+                    game.install.clone()
+                } else {
+                    game.install
+                        .parent()
+                        .and_then(Path::parent)
+                        .unwrap_or(&game.install)
+                        .to_owned()
+                });
+                if let Some(exe) = game.exe.and_then(|p| p.parent().map(Path::to_owned)) {
+                    prism_roots.insert(exe);
+                }
+            }
+        }
+        for root in prism_roots {
+            if root.join("prismlauncher.cfg").is_file() {
+                let _ = discovery::prism(store, &root);
+            }
+        }
+        (count, store.games()?)
+    };
+    for game in games {
+        let searched = !game.online
+            && (game.maps.is_empty() || game.platform != "Prism Launcher" && !game.missing());
+        let found = searched.then(|| discovery::candidates(&game, &roots));
+        let mut s = session(app)?;
+        let store = &mut s.store;
+        // The game may have been changed or set up while searching.
+        let Ok(mut g) = store.game(&game.id) else {
+            continue;
+        };
+        if let Some((exe, c)) = found {
+            if g.maps.is_empty() {
+                // With several sets (accounts, engine versions), the newest is in use.
+                if let (Some(e), Some(one)) = (exe, c.first()) {
+                    // One unreadable game must not stop the scan.
+                    let _ = discovery::configure(store, &mut g, &one.files, e);
+                }
+            } else {
+                // Pick up settings files that belong with the ones already managed.
+                let managed: HashSet<_> = g
+                    .maps
+                    .iter()
+                    .filter_map(|m| m.destination().ok())
+                    .collect();
+                let known = |p: &PathBuf| fs::canonicalize(p).is_ok_and(|p| managed.contains(&p));
+                if let Some(set) = c.iter().find(|c| c.files.iter().any(known)) {
+                    let more: Vec<_> = set.files.iter().filter(|p| !known(p)).cloned().collect();
+                    if !more.is_empty() {
+                        let _ = store.add_files(&mut g, &more);
+                    }
+                }
+            }
+        }
+        if !g.maps.is_empty()
+            && g.active.is_none()
+            && store.profiles(Some(&g.id), false)?.is_empty()
+        {
+            // As above, a locked or vanished file only skips this game.
+            let _ = store.create(&mut g, "Original settings", "", vec![], None);
+        }
+    }
+    crate::monitoring::refresh(&mut *session(app)?)?;
+    Ok(json!(count))
+}
+
 #[tauri::command]
 pub async fn request(app: AppHandle, action: Action) -> Result<Value, String> {
     if let Action::WindowControl { operation } = &action {
         return control_window(&app, operation).map_err(|e| format!("{e:#}"));
     }
+    if matches!(action, Action::Scan) {
+        return tauri::async_runtime::spawn_blocking(move || {
+            scan_library(&app).map_err(|e| format!("{e:#}"))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     // Network work must not hold the library lock.
-    if matches!(action, Action::CheckUpdate | Action::InstallUpdate) {
+    if matches!(
+        action,
+        Action::CheckUpdate | Action::InstallUpdate | Action::CoverSearch { .. }
+    ) {
         return tauri::async_runtime::spawn_blocking(move || {
             update(&app, action).map_err(|e| format!("{e:#}"))
         })
@@ -1401,7 +1482,7 @@ pub async fn request(app: AppHandle, action: Action) -> Result<Value, String> {
             .map_err(|_| "The library is busy after a failure. Restart SConfig.".to_string())?;
         let refresh = matches!(
             &action,
-            Action::Scan | Action::Register { .. } | Action::AddFiles { .. }
+            Action::Register { .. } | Action::AddFiles { .. }
         );
         let kind = std::mem::discriminant(&action);
         let result = execute(&mut s, &app, action);

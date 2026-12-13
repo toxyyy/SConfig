@@ -102,7 +102,8 @@ impl Store {
           CREATE TABLE IF NOT EXISTS excluded(id TEXT PRIMARY KEY);
           CREATE TABLE IF NOT EXISTS prism_meta(game TEXT PRIMARY KEY REFERENCES games(id),data TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,bytes BLOB NOT NULL);
-          CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,value INTEGER NOT NULL);")?;
+          CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
+          CREATE TABLE IF NOT EXISTS profile_order(game TEXT PRIMARY KEY,ids TEXT NOT NULL);")?;
         Ok(Self {
             db,
             dir: dir.into(),
@@ -145,10 +146,33 @@ impl Store {
         let rows = q
             .query_map(params![game, recovery], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows
+        let mut found = rows
             .iter()
             .map(|s| serde_json::from_str(s))
-            .collect::<serde_json::Result<_>>()?)
+            .collect::<serde_json::Result<Vec<Profile>>>()?;
+        if let (Some(game), false) = (game, recovery) {
+            // Profiles the user has not placed yet stay first, newest first.
+            let order = self.order(game);
+            found.sort_by_key(|p| order.iter().position(|id| *id == p.id));
+        }
+        Ok(found)
+    }
+    fn order(&self, game: &str) -> Vec<String> {
+        self.db
+            .query_row("SELECT ids FROM profile_order WHERE game=?", [game], |r| {
+                r.get::<_, String>(0)
+            })
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+    pub fn set_order(&self, game: &str, ids: &[String]) -> Result<()> {
+        ensure!(ids.len() <= 1000, "Too many profiles.");
+        self.db.execute(
+            "INSERT INTO profile_order(game,ids) VALUES(?,?) ON CONFLICT(game) DO UPDATE SET ids=excluded.ids",
+            params![game, serde_json::to_string(ids)?],
+        )?;
+        Ok(())
     }
     pub fn put_profile(db: &Connection, p: &Profile) -> Result<()> {
         ensure!(

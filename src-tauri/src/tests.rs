@@ -801,3 +801,31 @@ fn offers_only_newer_releases_that_can_be_verified() {
     assert!(newer(&release("v9.0.0", "", repo), "0.1.0").is_none());
     assert!(newer(&release("v9.0.0", "sha256:00", "https://example.com"), "0.1.0").is_none());
 }
+
+#[test]
+fn keeps_the_chosen_profile_order_with_new_profiles_first() -> Result<()> {
+    let mut f = Fixture::new()?;
+    let game = f.g.id.clone();
+    let names = |s: &Store| -> Result<Vec<String>> {
+        Ok(s.profiles(Some(&game), false)?
+            .into_iter()
+            .map(|p| p.id)
+            .collect())
+    };
+    f.store.set_order(&game, &[f.a.id.clone(), f.b.id.clone()])?;
+    assert_eq!(names(&f.store)?, [f.a.id.clone(), f.b.id.clone()]);
+    let new = f.store.create(&mut f.g, "New", "", vec![], None)?;
+    assert_eq!(names(&f.store)?, [new.id, f.a.id.clone(), f.b.id.clone()]);
+    Ok(())
+}
+
+#[test]
+fn tries_capitalised_names_for_box_art() {
+    use crate::covers::spellings;
+    assert_eq!(spellings("minecraft"), ["minecraft", "Minecraft"]);
+    assert_eq!(
+        spellings("league OF legends"),
+        ["league OF legends", "League of Legends"]
+    );
+    assert_eq!(spellings("Fortnite"), ["Fortnite"]);
+}

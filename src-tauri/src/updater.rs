@@ -44,7 +44,7 @@ pub fn newer<'a>(release: &'a Release, current: &str) -> Option<(&'a str, &'a As
     Some((release.tag_name.trim_start_matches('v'), asset))
 }
 
-fn curl(args: &[&str]) -> Result<Vec<u8>> {
+pub(crate) fn curl(args: &[&str]) -> Result<Vec<u8>> {
     let root = std::env::var_os("SystemRoot").context("Windows folder unavailable.")?;
     let mut command = Command::new(PathBuf::from(root).join("System32/curl.exe"));
     command.args([
@@ -65,10 +65,10 @@ fn curl(args: &[&str]) -> Result<Vec<u8>> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // no console window
     }
-    let output = command.output().context("Could not contact GitHub.")?;
+    let output = command.output().context("Could not connect to the internet.")?;
     ensure!(
         output.status.success(),
-        "Could not contact GitHub: {}",
+        "Could not connect: {}",
         String::from_utf8_lossy(&output.stderr).trim()
     );
     Ok(output.stdout)

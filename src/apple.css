@@ -545,3 +545,8 @@
     backdrop-filter: none;
   }
 }
+
+/* Result tiles hold artwork, so they stay rectangular. */
+html dialog .cover-results button {
+  border-radius: 12px !important;
+}

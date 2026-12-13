@@ -1758,3 +1758,74 @@ button.brand {
   font: inherit;
   line-height: 1.7;
 }
+
+.profile-grid [data-reorder] {
+  cursor: grab;
+}
+.profile-grid [data-reorder].dragging {
+  cursor: grabbing;
+  opacity: 0.7;
+  outline: 2px dashed var(--accent);
+}
+.cover-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cover-search input {
+  flex: 1;
+  min-width: 0;
+}
+.cover-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  max-height: 340px;
+  overflow: auto;
+}
+.cover-results button {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 10px;
+}
+.cover-results img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.cover-results small {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.crop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.crop-frame {
+  position: relative;
+  width: 240px;
+  height: 360px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 10px;
+  cursor: move;
+  touch-action: none;
+}
+.crop-frame img {
+  position: absolute;
+  max-width: none;
+}
+.crop label {
+  width: 240px;
+}
+.crop .modal-actions {
+  align-self: stretch;
+}

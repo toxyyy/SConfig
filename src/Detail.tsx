@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { Overview } from "./Overview";
+import { CoverPicker } from "./CoverPicker";
+import { useReorder } from "./reorder";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowRightLeft,
   Check,
   ChevronDown,
@@ -79,6 +82,15 @@ export function Detail({
       }[]
     >([]);
   const [point, setPoint] = useState({ x: 0, y: 0 });
+  const [picking, setPicking] = useState(false);
+  const { ordered, dragging, shift, handlers } = useReorder(
+    profiles,
+    (order) =>
+      run(async () => {
+        await call("reorder", { game: g.id, order });
+        await reload();
+      }),
+  );
   // Each managed folder once, with the slot that opens it.
   const configFolders = [
     ...new Map(g.maps.map((m, i) => [m.root, i] as const)),
@@ -148,15 +160,7 @@ export function Detail({
           title="Change cover"
           aria-label="Change cover image"
           disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              const [path] = await pick("cover");
-              if (!path) return;
-              await call("setCover", { game: g.id, path });
-              await reload();
-              notice("Cover updated.");
-            })
-          }
+          onClick={() => setPicking(true)}
         >
           <Cover game={g} />
           <span className="art-edit">
@@ -200,7 +204,13 @@ export function Detail({
         {g.id.startsWith("steam-") && (
           <button
             className="launch primary"
-            onClick={() => void run(() => call("launch", { game: g.id }))}
+            onClick={() =>
+              void run(async () => {
+                await call("launch", { game: g.id });
+                // Same as the close button: to the tray if that is on.
+                await call("windowControl", { operation: "close" });
+              })
+            }
           >
             <Play />
             Launch Game
@@ -299,6 +309,9 @@ export function Detail({
               </button>
             </div>
           </div>
+          {profiles.length > 1 && (
+            <p className="hint">Drag a configuration to move it.</p>
+          )}
           {!profiles.length && (
             <p className="hint">
               {g.online
@@ -307,16 +320,19 @@ export function Detail({
             </p>
           )}
           <div className="profile-grid">
-            {profiles.map((p) => (
+            {ordered.map((p) => (
               <article
                 key={p.id}
+                {...handlers(p.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setPoint(menuPoint(e));
                   setMenu(p);
                 }}
                 className={
-                  "profile-card " + (p.id === g.active ? "active" : "")
+                  "profile-card " +
+                  (p.id === g.active ? "active " : "") +
+                  (p.id === dragging ? "dragging" : "")
                 }
               >
                 {p.thumbnail && (
@@ -585,6 +601,30 @@ export function Detail({
                 Copy to other instances…
               </button>
             )}
+            {ordered.length > 1 && (
+              <>
+                <button
+                  disabled={ordered[0].id === menu.id}
+                  onClick={() => {
+                    setMenu(null);
+                    shift(menu.id, -1);
+                  }}
+                >
+                  <ArrowLeft />
+                  Move earlier
+                </button>
+                <button
+                  disabled={ordered[ordered.length - 1].id === menu.id}
+                  onClick={() => {
+                    setMenu(null);
+                    shift(menu.id, 1);
+                  }}
+                >
+                  <ArrowRight />
+                  Move later
+                </button>
+              </>
+            )}
             <button
               onClick={() => {
                 form(menu);
@@ -650,6 +690,17 @@ export function Detail({
             </button>
           </div>
         </ContextMenu>
+      )}
+      {picking && (
+        <CoverPicker
+          game={g}
+          close={() => setPicking(false)}
+          saved={async () => {
+            setPicking(false);
+            await reload();
+            notice("Cover updated.");
+          }}
+        />
       )}
       {sharing && (
         <Modal

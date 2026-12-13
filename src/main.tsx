@@ -158,8 +158,14 @@ function App() {
       await refreshGames();
       setBackups(await call<Profile[]>("recovery"));
       setRetention(await call<number>("retention"));
-      await call("scan");
-      await refreshGames();
+    }).then(async () => {
+      // The saved library is usable while the scan looks for changes.
+      try {
+        await call("scan");
+        await refreshGames();
+      } catch (e) {
+        setErr(String(e));
+      }
     });
   }, [refreshGames, run]);
   useEffect(() => {
@@ -437,14 +443,6 @@ function App() {
                   : "New Update " + update.info.latest}
               </button>
             )}
-            <button
-              className="icon"
-              title="Settings"
-              aria-label="Open settings"
-              onClick={() => navigate("Settings")}
-            >
-              <Settings2 />
-            </button>
           </header>
           <div className="content" aria-busy={busy}>
             {busy && (

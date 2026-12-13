@@ -80,6 +80,13 @@ const suggested = [
   "Resolution",
   "Crosshair code",
 ];
+/** Sensitivity and DPI are numbers. Resolution, codes and custom rows are not. */
+const numeric = (label: string) => /sens|\bdpi\b/i.test(label);
+const digits = (value: string) =>
+  value
+    .replace(/,/g, ".")
+    .replace(/[^\d.]/g, "")
+    .replace(/^([^.]*\.)|\./g, "$1");
 const coverCache = new Map<string, { stamp: number; url: string }>();
 export function Cover({ game }: { game: Game }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -488,7 +495,17 @@ export function ProfileForm({
                     placeholder="Value"
                     maxLength={1024}
                     value={f.value}
-                    onChange={(e) => change(i, { value: e.target.value })}
+                    inputMode={numeric(f.label) ? "decimal" : undefined}
+                    // Also stops a save while an older value still has letters.
+                    pattern={numeric(f.label) ? "\\d*\\.?\\d*" : undefined}
+                    title={numeric(f.label) ? "Numbers only" : undefined}
+                    onChange={(e) =>
+                      change(i, {
+                        value: numeric(f.label)
+                          ? digits(e.target.value)
+                          : e.target.value,
+                      })
+                    }
                   />
                   <button
                     type="button"
