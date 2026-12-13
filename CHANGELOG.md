@@ -1,5 +1,9 @@
 # What's new
 
+## 0.4.4
+
+- A dragged configuration follows the mouse smoothly, with a clean outline
+
 ## 0.4.3
 
 - Configurations move only by their grab bar

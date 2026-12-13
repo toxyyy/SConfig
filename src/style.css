@@ -1807,11 +1807,22 @@ button.brand {
 .profile-card .grip:hover::before {
   background: color-mix(in srgb, var(--ink) 60%, transparent);
 }
-.profile-grid [data-reorder].dragging,
+/* The lifted card: solid accent outline and a shadow, above the others. */
+.profile-grid [data-reorder].dragging {
+  z-index: 5;
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 18px 40px #00000080;
+  cursor: grabbing;
+  user-select: none;
+}
 .profile-grid [data-reorder].dragging .grip {
   cursor: grabbing;
-  opacity: 0.7;
-  outline: 2px dashed var(--accent);
+}
+.profile-card .grip:focus,
+.profile-card .grip:focus-visible {
+  outline: none;
 }
 .cover-search {
   display: flex;

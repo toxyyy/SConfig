@@ -556,3 +556,10 @@ html dialog .cover-results button {
   border: 1px solid color-mix(in srgb, var(--blue) 75%, #fff);
   color: #fff;
 }
+
+/* The lifted card while it is dragged. */
+:root[data-style="apple"] .profile-grid [data-reorder].dragging {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 18px 40px #00000080;
+}
