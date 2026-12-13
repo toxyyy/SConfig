@@ -310,7 +310,7 @@ export function Detail({
             </div>
           </div>
           {profiles.length > 1 && (
-            <p className="hint">Drag a configuration to move it.</p>
+            <p className="hint">Drag the bar at the top of a configuration to move it.</p>
           )}
           {!profiles.length && (
             <p className="hint">

@@ -64,12 +64,8 @@ export function useReorder<T extends { id: string }>(
     handlers: (id: string) => ({
       "data-reorder": id,
       onPointerDown(e: PointerEvent<HTMLElement>) {
-        // Controls and selectable values keep their own behaviour.
-        if (
-          e.button !== 0 ||
-          (e.target as Element).closest("button, summary, input, .selectable")
-        )
-          return;
+        // Only the grab bar moves a card.
+        if (e.button !== 0 || !(e.target as Element).closest(".grip")) return;
         // Pressing on leftover selected text would drag the text, not the card.
         getSelection()?.removeAllRanges();
         start.current = { x: e.clientX, y: e.clientY, id };

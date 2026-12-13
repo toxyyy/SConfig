@@ -71,7 +71,6 @@
     border-radius: 50%;
   }
   .back,
-  .crumb button,
   .cloud-notice button,
   nav button:not([aria-current]) {
     background: transparent;
@@ -476,7 +475,6 @@
   .file-bar > button:first-child,
   .games-list .favorite-button,
   .back,
-  .crumb button,
   .cloud-notice button,
   .seg button,
   .context-menu button {

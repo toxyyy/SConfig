@@ -1,5 +1,10 @@
 # What's new
 
+## 0.4.3
+
+- Configurations move only by their grab bar
+- Library at the top left looks like a button
+
 ## 0.4.2
 
 - A clearer update button that is hard to miss

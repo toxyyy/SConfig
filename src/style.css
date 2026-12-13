@@ -1380,16 +1380,6 @@ dialog::-webkit-scrollbar-track {
   height: calc(100vh - 30px);
   top: 30px;
 }
-.crumb button {
-  background: transparent;
-  border: 0;
-  padding: 3px;
-  color: var(--blue);
-  font-size: 12px;
-}
-.crumb button:hover {
-  text-decoration: underline;
-}
 .game-card .cover::after {
   content: "";
   position: absolute;
@@ -1791,20 +1781,34 @@ button.brand {
 
 .profile-grid [data-reorder] {
   position: relative;
-  cursor: grab;
 }
+/* The hit area is much larger than the bar it draws. */
 .profile-card .grip {
   position: absolute;
-  top: 7px;
+  top: 0;
   left: 50%;
   z-index: 1;
+  width: 96px;
+  height: 18px;
+  cursor: grab;
+  touch-action: none;
+  transform: translateX(-50%);
+}
+.profile-card .grip::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 30px;
   width: 36px;
   height: 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--ink) 28%, transparent);
-  transform: translateX(-50%);
 }
-.profile-grid [data-reorder].dragging {
+.profile-card .grip:hover::before {
+  background: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+.profile-grid [data-reorder].dragging,
+.profile-grid [data-reorder].dragging .grip {
   cursor: grabbing;
   opacity: 0.7;
   outline: 2px dashed var(--accent);
