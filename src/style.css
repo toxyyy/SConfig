@@ -370,12 +370,42 @@ h3 {
 .launch {
   white-space: nowrap;
 }
-.update-note {
+/* A filled button with a ring that pulses, so a new version is not missed.
+   The extra selectors outrank the themes' own header buttons. */
+header button.update-note,
+header button.update-note:hover:not(:disabled) {
   flex: none;
-  background: transparent;
-  border-color: transparent;
-  color: var(--blue);
-  font-size: 12px;
+  padding: 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--blue) 75%, #fff);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  animation: update-pulse 1.8s ease-out infinite;
+}
+header button.update-note:hover:not(:disabled) {
+  filter: brightness(1.25);
+}
+header button.update-note:disabled {
+  cursor: progress;
+  animation: none;
+}
+@keyframes update-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 80%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  header button.update-note {
+    animation: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 45%, transparent);
+  }
 }
 .online-toggle {
   flex-direction: row !important;

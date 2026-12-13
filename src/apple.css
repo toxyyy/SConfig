@@ -550,3 +550,11 @@
 html dialog .cover-results button {
   border-radius: 12px !important;
 }
+
+/* The update button stays filled; the capsule styles above would wash it out. */
+:root[data-style="apple"] main > header button.update-note,
+:root[data-style="apple"] main > header button.update-note:hover:not(:disabled) {
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--blue) 75%, #fff);
+  color: #fff;
+}

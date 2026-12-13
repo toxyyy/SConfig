@@ -1,5 +1,9 @@
 # What's new
 
+## 0.4.2
+
+- A clearer update button that is hard to miss
+
 ## 0.4.1
 
 - Search for covers online, choose a file or paste an image, then crop it

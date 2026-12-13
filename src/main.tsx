@@ -23,6 +23,7 @@ import {
   Monitor,
   RotateCcw,
   Search,
+  Download,
   Settings2,
   SlidersHorizontal,
   Star,
@@ -438,9 +439,10 @@ function App() {
                 disabled={update.installing || busy}
                 onClick={() => void update.install()}
               >
+                <Download />
                 {update.installing
                   ? "Updating…"
-                  : "New Update " + update.info.latest}
+                  : "Update to " + update.info.latest}
               </button>
             )}
           </header>
