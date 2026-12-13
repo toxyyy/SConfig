@@ -1,5 +1,14 @@
 # What's new
 
+## 0.4.1
+
+- Search for covers online, choose a file or paste an image, then crop it
+- Drag configurations to reorder them
+- Faster start: the library is usable while it scans
+- Launch Game closes the window
+- Sensitivity and DPI boxes take numbers only
+- Removed the top-right settings button and the browser right-click menu
+
 ## 0.4.0
 
 - One-click updates from GitHub releases

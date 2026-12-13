@@ -1760,7 +1760,19 @@ button.brand {
 }
 
 .profile-grid [data-reorder] {
+  position: relative;
   cursor: grab;
+}
+.profile-card .grip {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  z-index: 1;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  transform: translateX(-50%);
 }
 .profile-grid [data-reorder].dragging {
   cursor: grabbing;

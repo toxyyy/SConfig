@@ -335,6 +335,9 @@ export function Detail({
                   (p.id === dragging ? "dragging" : "")
                 }
               >
+                {ordered.length > 1 && (
+                  <span className="grip" aria-hidden="true" />
+                )}
                 {p.thumbnail && (
                   <img className="profile-thumbnail" src={p.thumbnail} alt="" />
                 )}

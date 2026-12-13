@@ -1078,6 +1078,11 @@ class ViewBoundary extends Component<
   }
 }
 startLens();
+// No browser menu (Back, Refresh, Print) in the app. Text boxes keep theirs for
+// copy and paste, and cards open their own menus.
+addEventListener("contextmenu", (e) => {
+  if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
+});
 createRoot(document.getElementById("root")!).render(
   <ViewBoundary>
     <App />
