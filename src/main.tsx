@@ -13,6 +13,7 @@ import {
   ArchiveRestore,
   CheckCircle2,
   ChevronRight,
+  Calculator as CalcIcon,
   Database,
   EyeOff,
   Gamepad2,
@@ -50,9 +51,10 @@ import "./apple.css";
 import { startLens } from "./lens";
 import { useUpdate } from "./update";
 import { About } from "./About";
+import { Calculator } from "./Calculator";
 import logo from "./logo.png";
 import { presets, parseTheme, applyTheme, type Theme } from "./themes";
-type Page = Scope | "Recovery" | "Settings" | "Prism";
+type Page = Scope | "Recovery" | "Settings" | "Prism" | "Calculator";
 type Route = { page: Page; id: string | null; query: string };
 type Dialog =
   | { type: "setup"; game?: Game }
@@ -387,6 +389,7 @@ function App() {
             <h4>Workspace</h4>
             {nav("Library", LibraryBig, games.filter((g) => !g.hidden).length)}
             {nav("Hidden", EyeOff)}
+            {nav("Calculator", CalcIcon)}
           </nav>
           <nav aria-label="Data management">
             <h4>Management</h4>
@@ -460,7 +463,9 @@ function App() {
                 <button onClick={() => setReport([])}>Dismiss</button>
               </div>
             )}
-            {page === "Prism" ? (
+            {page === "Calculator" ? (
+              <Calculator />
+            ) : page === "Prism" ? (
               <PrismPage
                 error={setErr}
                 run={run}

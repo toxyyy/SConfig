@@ -1,5 +1,9 @@
 # What's new
 
+## 0.4.5
+
+- A Calculator tab: convert sensitivity between 29 games, see cm/360, and drag the speed bar
+
 ## 0.4.4
 
 - A dragged configuration follows the mouse smoothly, with a clean outline
